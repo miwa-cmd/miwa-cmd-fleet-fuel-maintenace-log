@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card auth">
+  <form id="register-form" class="row" style="grid-template-columns:1fr">
+    <label>Full name <input name="full_name" required minlength="2" maxlength="60"></label>
+    <label>Username <input name="username" required minlength="3" maxlength="30" pattern="[a-zA-Z0-9_]+"></label>
+    <label>Role
+      <select name="role"><option value="owner">Fleet owner</option><option value="driver">Driver</option><option value="mechanic">Mechanic</option></select>
+    </label>
+    <label>Password (8+ characters, letters and numbers) <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+    <div class="msg" role="alert"></div>
+    <button type="submit">Create account</button>
+  </form>
+  <p class="muted">Demo system: open sign-up for all roles. A real fleet would let only owners invite staff.</p>
+  <p><a href="/login">Back to log in</a></p>
+</section>
+{% endblock %}

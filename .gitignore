@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+*.db
+data/processed/*
+!data/processed/.gitkeep
+docs/test-results.txt.tmp
+.pytest_cache/

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card auth">
+  <form id="login-form" class="row" style="grid-template-columns:1fr">
+    <label>Username <input name="username" autocomplete="username" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <div class="msg" role="alert"></div>
+    <button type="submit">Log in</button>
+  </form>
+  <p class="muted">Test accounts: <code>owner01</code>, <code>driver01</code>, <code>mechanic01</code> (password <code>demo12345</code>).</p>
+  <p>No account? <a href="/register">Create one</a>.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · Fleet Fuel &amp; Maintenance Log</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body data-page="{{ page }}" data-role="{{ user.role if user else '' }}">
+<header>
+  <span class="brand">⛽ Fleet Log</span>
+  {% if user %}
+  <nav aria-label="Main">
+    {% for slug, label, path in [('dashboard','Dashboard','/'),('vehicles','Vehicles','/vehicles'),('fuel','Fuel','/fuel'),('maintenance','Maintenance','/maintenance'),('reports','Report','/reports'),('pipeline','Pipeline','/pipeline'),('compare','Compare','/compare')] %}
+    <a href="{{ path }}" {% if page == slug %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    <a href="/architecture">Architecture</a>
+  </nav>
+  <span class="who">{{ user.full_name }} ({{ user.role }}) · <button class="ghost small" id="logout" type="button">Log out</button></span>
+  {% endif %}
+</header>
+<main>
+  <h1>{{ title }}</h1>
+  {% block content %}{% endblock %}
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

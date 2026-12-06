@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card" id="vehicle-form-card">
+  <h2 style="margin-top:0" id="form-title">Add vehicle</h2>
+  <form id="vehicle-form" class="row" data-endpoint="/api/vehicles">
+    <label>Plate <input name="plate" placeholder="ABC 1234" required></label>
+    <label>Type <select name="kind"><option value="jeepney">Jeepney</option><option value="van">Delivery van</option></select></label>
+    <label>Make and model <input name="make_model" required></label>
+    <label>Year <input name="year" type="number" min="1980" required></label>
+    <label>Odometer (km) <input name="odometer_km" type="number" min="0" required></label>
+    <label>Driver user ID (optional) <input name="driver_id" type="number" min="1"></label>
+    <button type="submit">Save</button><button type="button" class="ghost" id="cancel-edit" hidden>Cancel</button>
+  </form>
+  <div class="msg" role="alert"></div>
+</section>
+<div class="card table-wrap"><div id="vehicle-table" class="empty">Loading…</div></div>
+{% endblock %}

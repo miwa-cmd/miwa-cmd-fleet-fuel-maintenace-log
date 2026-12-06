@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <p>Fuel import CSV → validate → clean → process → store → REST API → dashboard.</p>
+  <pre class="mermaid">
+flowchart LR
+  A[Acquire: fuel_import.csv] --> B[Validate]
+  B -->|valid| C[Clean: normalize + dedupe]
+  B -->|invalid| X[Rejected rows with reason]
+  C --> D[Process: cost + km per liter]
+  D --> E[(SQLite)]
+  E --> F[REST API /api]
+  F --> G[Dashboard + monthly report]
+  </pre>
+</section>
+<section class="card">
+  <button id="run-pipeline" type="button">Run pipeline now</button>
+  <span class="muted"> (owners only; re-running shows duplicates being rejected)</span>
+  <div class="msg" role="alert"></div>
+  <div id="last-run" class="table-wrap empty">Loading…</div>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+  if (window.mermaid) mermaid.initialize({startOnLoad:true, theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'default'});
+</script>
+{% endblock %}

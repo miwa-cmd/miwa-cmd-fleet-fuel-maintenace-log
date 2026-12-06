@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <label style="max-width:320px">Vehicle <select id="vehicle-select"></select></label>
+  <div id="efficiency-summary" class="grid" style="margin-top:1rem"></div>
+</section>
+<section class="card" id="fuel-form-card">
+  <h2 style="margin-top:0" id="form-title">Add fuel log</h2>
+  <form id="fuel-form" class="row" data-endpoint="/api/fuel-logs">
+    <label>Date <input name="log_date" type="date" required></label>
+    <label>Odometer (km) <input name="odometer_km" type="number" min="0" required></label>
+    <label>Liters <input name="liters" type="number" step="0.01" min="1" required></label>
+    <label>Price per liter (₱) <input name="price_per_liter" type="number" step="0.01" min="20" required></label>
+    <label>Full tank? <select name="full_tank"><option value="true">Yes</option><option value="false">No (partial)</option></select></label>
+    <button type="submit">Save</button><button type="button" class="ghost" id="cancel-edit" hidden>Cancel</button>
+  </form>
+  <div class="msg" role="alert"></div>
+</section>
+<div class="card table-wrap"><div id="fuel-table" class="empty">Loading…</div></div>
+<section class="card">
+  <h2 style="margin-top:0">Route distance check (OSRM)</h2>
+  <p class="muted">Compare the odometer distance with the road distance between two points.</p>
+  <form id="route-form" class="row">
+    <label>From latitude <input name="lat1" value="15.1450" required></label>
+    <label>From longitude <input name="lon1" value="120.5887" required></label>
+    <label>To latitude <input name="lat2" value="15.0286" required></label>
+    <label>To longitude <input name="lon2" value="120.6898" required></label>
+    <button type="submit">Check</button>
+  </form>
+  <div class="msg" role="alert"></div>
+</section>
+{% endblock %}

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System Architecture · Fleet Fuel &amp; Maintenance Log</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1b1f24;--muted:#5b6672;--line:#dde2e8;
+--live:#15803d;--live-bg:#dcfce7;--inactive:#b45309;--inactive-bg:#fef3c7;--sim:#6d28d9;--sim-bg:#ede9fe;--plan:#475569;--plan-bg:#e2e8f0}
+@media (prefers-color-scheme:dark){:root{--bg:#0f141a;--card:#171e26;--text:#e8edf2;--muted:#9aa7b4;--line:#2b3641;
+--live:#4ade80;--live-bg:#12331f;--inactive:#fbbf24;--inactive-bg:#3a2d0b;--sim:#c4b5fd;--sim-bg:#2a1f4d;--plan:#cbd5e1;--plan-bg:#2b3641}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--text)}
+main{max-width:980px;margin:0 auto;padding:1rem}h1{margin:.3rem 0}h2{margin:2rem 0 .6rem;font-size:1.2rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.8rem 1rem}
+.muted{color:var(--muted)}
+.tag{display:inline-block;font-size:.75rem;font-weight:700;padding:.05rem .5rem;border-radius:999px;margin-left:.4rem}
+.live{background:var(--live-bg);color:var(--live)}.inactive{background:var(--inactive-bg);color:var(--inactive)}
+.sim{background:var(--sim-bg);color:var(--sim)}.plan{background:var(--plan-bg);color:var(--plan)}
+.layer{display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin:0}
+.layer .card h3{margin:.1rem 0 .3rem;font-size:1rem}.layer .card p{margin:0;font-size:.9rem;color:var(--muted)}
+.lname{font-weight:700;margin:.2rem 0}
+.link{text-align:center;color:var(--muted);font-size:.85rem;padding:.35rem 0}
+.link::before{content:"▼ "}
+.steps{display:flex;flex-wrap:wrap;gap:.5rem;align-items:stretch}.steps .card{flex:1 1 170px;font-size:.92rem}
+ol{padding-left:1.2rem;margin:.3rem 0}li{margin:.2rem 0}
+.flows{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.legend span{margin-right:.8rem;white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Fleet Fuel &amp; Maintenance Log: System Architecture</h1>
+  <p>A Flask web system for jeepney and delivery van operators. It turns odometer-based fuel logs into km per liter and cost per km, warns when a vehicle is due for maintenance (by mileage or date) and prints a monthly expense report.
+  Owners manage vehicles, drivers log fuel, mechanics log services.</p>
+  <p class="legend">
+    <span><b class="tag live">Live</b> built and running</span>
+    <span><b class="tag inactive">Inactive</b> set up, not switched on</span>
+    <span><b class="tag sim">Simulated</b> demo data</span>
+    <span><b class="tag plan">Planned</b> not built yet</span>
+  </p>
+</header>
+
+<h2>1. Layered architecture</h2>
+<div class="lname">Users</div>
+<div class="layer">
+  <div class="card"><h3>Fleet owner <span class="tag live">Live</span></h3><p>Manages vehicles, runs the import pipeline, reads monthly reports.</p></div>
+  <div class="card"><h3>Driver <span class="tag live">Live</span></h3><p>Logs fuel with odometer readings, sees due alerts.</p></div>
+  <div class="card"><h3>Mechanic <span class="tag live">Live</span></h3><p>Logs completed services and schedules.</p></div>
+</div>
+<div class="link">HTTPS</div>
+<div class="lname">Hosting and delivery</div>
+<div class="layer">
+  <div class="card"><h3>Render free web service <span class="tag live">Live</span></h3><p>Runs <code>gunicorn app:app</code>. Sleeps after 15 minutes idle. SQLite file resets on redeploy, so the app seeds itself when empty.</p></div>
+  <div class="card"><h3>GitHub <span class="tag live">Live</span></h3><p>Source repository, pull requests, auto-deploy trigger.</p></div>
+</div>
+<div class="link">HTML · CSS · JS · JSON</div>
+<div class="lname">Frontend</div>
+<div class="layer">
+  <div class="card"><h3>Jinja pages <span class="tag live">Live</span></h3><p>Dashboard, Vehicles, Fuel, Maintenance, Report, Pipeline, Compare.</p></div>
+  <div class="card"><h3>static/app.js <span class="tag live">Live</span></h3><p>Calls our own <code>/api</code> with fetch and draws tables.</p></div>
+  <div class="card"><h3>Mermaid (CDN) <span class="tag live">Live</span></h3><p>Draws the pipeline diagram on the Pipeline page.</p></div>
+</div>
+<div class="link">Flask routes · session cookie</div>
+<div class="lname">Backend (Python 3.11+ · Flask)</div>
+<div class="layer">
+  <div class="card"><h3>app.py <span class="tag live">Live</span></h3><p>Routes, role checks, one JSON error format.</p></div>
+  <div class="card"><h3>models/ <span class="tag live">Live</span></h3><p>Vehicle, Jeepney, DeliveryVan, MaintenanceTask, category tree.</p></div>
+  <div class="card"><h3>services/ <span class="tag live">Live</span></h3><p>calculations, validation, repo (SQL), reports (Matplotlib), osrm.</p></div>
+  <div class="card"><h3>pipeline/ <span class="tag live">Live</span></h3><p>Five stages on a shared PipelineStage base class.</p></div>
+</div>
+<div class="link">SQL queries with ? placeholders</div>
+<div class="lname">Data</div>
+<div class="layer">
+  <div class="card"><h3>SQLite <span class="tag live">Live</span></h3><p>users, vehicles, fuel_logs, maintenance_tasks, maintenance_records, pipeline_runs.</p></div>
+  <div class="card"><h3>data/raw CSV <span class="tag sim">Simulated</span></h3><p>Made-up fuel import file with deliberately bad rows.</p></div>
+</div>
+<div class="link">HTTPS · JSON (server side only, 5 s timeout, cached)</div>
+<div class="lname">External APIs and payments</div>
+<div class="layer">
+  <div class="card"><h3>OSRM route API <span class="tag live">Live</span></h3><p>Road distance between two points, to compare with odometer distance. No key.</p></div>
+  <div class="card"><h3>Nager.Date holidays <span class="tag plan">Planned</span></h3><p>Move due dates that fall on a holiday.</p></div>
+  <div class="card"><h3>Payments <span class="tag plan">Planned</span></h3><p>Not needed: the system collects no money.</p></div>
+</div>
+
+<h2>2. Build and deployment pipeline</h2>
+<div class="steps">
+  <div class="card"><b>1. Local development</b><span class="tag live">Live</span><br>venv, <code>unittest</code> passing</div>
+  <div class="card"><b>2. GitHub</b><span class="tag live">Live</span><br>feature branches, pull requests</div>
+  <div class="card"><b>3. Render build</b><span class="tag live">Live</span><br><code>pip install -r requirements.txt</code></div>
+  <div class="card"><b>4. Live URL</b><span class="tag live">Live</span><br>gunicorn serves the app</div>
+</div>
+
+<h2>3. Processing pipeline</h2>
+<div class="card">
+  <ol>
+    <li><b>Acquire</b>: read <code>data/raw/fuel_import.csv</code></li>
+    <li><b>Validate</b>: reject missing, non-numeric, negative, out-of-range, future-dated rows</li>
+    <li><b>Clean</b>: normalize plates and dates, drop duplicates with a set</li>
+    <li><b>Process</b>: total cost, km per liter, reject implausible values</li>
+    <li><b>Store</b>: insert into SQLite, reject unknown plates and odometer conflicts</li>
+    <li><b>Serve and visualize</b>: REST API, charts, Pipeline page with the last run per stage</li>
+  </ol>
+  <p class="muted">Diagram: <code>docs/pipeline.md</code> and the Pipeline page.</p>
+</div>
+
+<h2>4. Key runtime flows</h2>
+<div class="flows">
+  <div class="card"><b>Logging fuel</b>
+    <ol>
+      <li>Driver submits date, odometer, liters, price on the Fuel page.</li>
+      <li>app.js sends <code>POST /api/fuel-logs</code> as JSON.</li>
+      <li>Flask checks the session and role (owner or driver).</li>
+      <li><code>validate_fuel()</code> checks types and ranges and computes total cost.</li>
+      <li><code>check_odometer_sequence()</code> makes sure the reading fits between neighbouring logs.</li>
+      <li>The row is inserted and the vehicle odometer is updated.</li>
+      <li>km per liter and cost per km are recomputed full-tank to full-tank and shown.</li>
+    </ol></div>
+  <div class="card"><b>Maintenance due alert</b>
+    <ol>
+      <li>Mechanic logs a service; the schedule's last-done km and date are updated.</li>
+      <li>Dashboard calls <code>GET /api/maintenance/alerts</code>.</li>
+      <li><code>MaintenanceTask.status()</code> compares km left and days left for every schedule.</li>
+      <li>Overdue (0 km or past date) and due soon (500 km or 14 days) are sorted first.</li>
+      <li>The vehicle subclass estimates days until due from its daily distance.</li>
+    </ol></div>
+  <div class="card"><b>Importing a fuel CSV</b>
+    <ol>
+      <li>Owner presses Run pipeline.</li>
+      <li><code>POST /api/pipeline/run</code> runs the five stages in order.</li>
+      <li>Rejected rows are kept with a reason.</li>
+      <li>One <code>pipeline_runs</code> row per stage is saved.</li>
+      <li>The page shows status, records in and out and run time.</li>
+    </ol></div>
+</div>
+
+<h2>5. Legend and what is not built yet</h2>
+<div class="card">
+  <p class="legend">
+    <span><b class="tag live">Live</b></span><span><b class="tag inactive">Inactive</b></span><span><b class="tag sim">Simulated</b></span><span><b class="tag plan">Planned</b></span>
+  </p>
+  <p class="muted">Not built yet: holiday-aware due dates (Nager.Date), email reminders, per-owner fleet separation (all owners currently see the same fleet), CSV upload from the browser (the pipeline reads a file on the server).</p>
+</div>
+</main>
+</body>
+</html>

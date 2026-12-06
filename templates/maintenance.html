@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<h2 style="margin-top:0">Due alerts</h2>
+<div class="card table-wrap"><div id="alerts-table" class="empty">Loading…</div></div>
+<div id="mechanic-forms">
+<section class="card">
+  <h2 style="margin-top:0">Log a completed service</h2>
+  <form id="record-form" class="row" data-endpoint="/api/maintenance/records">
+    <label>Vehicle <select name="vehicle_id" class="vehicle-select" required></select></label>
+    <label>Task (optional) <select name="task_id" id="task-select"><option value="">None</option></select></label>
+    <label>Category <select name="category"><option>Oil</option><option>Filters</option><option>Brakes</option><option>Tires</option></select></label>
+    <label>Description <input name="description" required maxlength="120"></label>
+    <label>Date <input name="service_date" type="date" required></label>
+    <label>Odometer (km) <input name="odometer_km" type="number" min="0" required></label>
+    <label>Cost (₱) <input name="cost" type="number" step="0.01" min="0" required></label>
+    <button type="submit">Save service</button>
+  </form>
+  <div class="msg" role="alert"></div>
+</section>
+<section class="card">
+  <h2 style="margin-top:0">Add a schedule</h2>
+  <form id="task-form" class="row" data-endpoint="/api/maintenance/tasks">
+    <label>Vehicle <select name="vehicle_id" class="vehicle-select" required></select></label>
+    <label>Task name <input name="name" required maxlength="60"></label>
+    <label>Category <select name="category"><option>Oil</option><option>Filters</option><option>Brakes</option><option>Tires</option></select></label>
+    <label>Every (km) <input name="interval_km" type="number" min="100"></label>
+    <label>Every (days) <input name="interval_days" type="number" min="7"></label>
+    <label>Last done (km) <input name="last_done_km" type="number" min="0"></label>
+    <label>Last done (date) <input name="last_done_date" type="date"></label>
+    <button type="submit">Add schedule</button>
+  </form>
+  <div class="msg" role="alert"></div>
+</section>
+</div>
+<h2>Service history</h2>
+<div class="card table-wrap"><div id="records-table" class="empty">Loading…</div></div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <label style="max-width:220px">Month <input type="month" id="month-input"></label>
+  <div class="msg" role="alert"></div>
+  <div id="report-stats" class="grid" style="margin-top:1rem"></div>
+</section>
+<div class="card"><img class="chart" id="report-chart" alt="Stacked bar chart of fuel and maintenance cost per vehicle"></div>
+<h2>Per vehicle</h2>
+<div class="card table-wrap"><div id="report-table" class="empty">Loading…</div></div>
+<h2>Expense categories</h2>
+<div class="card" id="category-tree"></div>
+{% endblock %}
