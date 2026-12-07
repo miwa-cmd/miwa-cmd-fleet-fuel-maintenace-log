@@ -11,6 +11,6 @@ services:
       - key: DATABASE_PATH
         value: /tmp/fleet.db
       - key: DEMO_PASSWORD
-        value: demo12345
+        sync: false
       - key: PYTHON_VERSION
         value: 3.12.3
