@@ -244,6 +244,27 @@ class TestMaintenanceAndReports(ApiTestCase):
         self.assertAlmostEqual(month["categories"]["total"], totals["total_cost"], places=1)
         self.assertEqual(month["categories"]["name"], "All expenses")
 
+    def test_monthly_report_all_in_cost_per_km_includes_maintenance(self):
+        self.as_user("owner01")
+        response = self.client.get("/api/reports/monthly?month=2026-10")
+        self.assertEqual(response.status_code, 200)
+        totals = response.get_json()["totals"]
+
+        self.assertGreater(totals["fuel_cost"], 0)
+        self.assertGreater(totals["maintenance_cost"], 0)
+        self.assertGreater(totals["km"], 0)
+        expected = (totals["fuel_cost"] + totals["maintenance_cost"]) / totals["km"]
+        self.assertAlmostEqual(totals["all_in_cost_per_km"], expected, places=2)
+
+    def test_monthly_report_empty_month_has_no_cost_per_km(self):
+        self.as_user("owner01")
+        response = self.client.get("/api/reports/monthly?month=2020-01")
+        self.assertEqual(response.status_code, 200)
+        totals = response.get_json()["totals"]
+
+        self.assertEqual(totals["km"], 0)
+        self.assertIsNone(totals["all_in_cost_per_km"])
+
     def test_report_rejects_bad_month(self):
         self.as_user("owner01")
         self.assertEqual(self.client.get("/api/reports/monthly?month=2026-13").status_code, 400)
