@@ -35,7 +35,7 @@ See above. Test logins are in section 12.
 ## 4. Tech stack
 - **Language/runtime:** Python 3.11 or newer (developed on 3.12)
 - **Framework:** Flask 3.1 · **Database:** SQLite · **Charts:** Matplotlib · **Frontend:** Jinja templates, plain CSS and JavaScript, Mermaid (CDN)
-- **Testing:** `unittest` (also runs under pytest) · **Hosting:** Render (free web service) with gunicorn
+- **Testing:** `unittest` · **Hosting:** Render (free web service) with gunicorn
 - **Installed modules** (match `requirements.txt`; check with `pip list`):
 
 | Module | Version | Used for |
@@ -46,7 +46,6 @@ See above. Test logins are in section 12.
 | matplotlib | 3.11.2 | monthly chart |
 | gunicorn | 27.0.1 | production server |
 | python-dotenv | 1.2.4 | loads `.env` |
-| pytest | 9.2.0 | optional test runner |
 
 ## 5. System architecture
 Open `/architecture` in the running system or `docs/architecture.html` in the repo.
