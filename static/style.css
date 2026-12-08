@@ -110,3 +110,11 @@ ul.tree{list-style:none;padding-left:1.1rem}ul.tree.root{padding-left:0}
   #stats .stat:nth-child(4) b{font-size:3.4rem}
 }
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+.grid{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.stat{min-width:0;overflow:hidden}
+.stat b{
+  font-size:clamp(1.5rem,2vw,2rem);
+  line-height:1.1;
+  overflow-wrap:anywhere;
+}
