@@ -1,28 +1,27 @@
 {% extends "base.html" %}
 {% block content %}
 <section class="card">
-  <p>The first screen came from one short AI prompt, accepted as is. The second was redesigned and tested by the group.
-  Put the screenshots in <code>static/compare/</code> as <code>slop-desktop.png</code>, <code>final-desktop.png</code>, <code>slop-phone.png</code> and <code>final-phone.png</code>.</p>
+  <p>The first screen is the first version of the interface (git branch <code>ai-slop</code>). The second is the redesigned version on <code>main</code>. Both show the same dashboard page.</p>
   <div class="compare">
-    <figure><img src="/static/compare/slop-desktop.png" alt="AI slop version, desktop (add screenshot)"><figcaption>Before: AI slop (desktop)</figcaption></figure>
-    <figure><img src="/static/compare/final-desktop.png" alt="Engineered version, desktop (add screenshot)"><figcaption>After: engineered (desktop)</figcaption></figure>
-    <figure><img src="/static/compare/slop-phone.png" alt="AI slop version, phone (add screenshot)"><figcaption>Before: AI slop (phone)</figcaption></figure>
-    <figure><img src="/static/compare/final-phone.png" alt="Engineered version, phone (add screenshot)"><figcaption>After: engineered (phone)</figcaption></figure>
+    <figure><img src="/static/compare/slop-desktop.png" alt="Before: first version of the dashboard, desktop"><figcaption>Before (desktop)</figcaption></figure>
+    <figure><img src="/static/compare/final-desktop.png" alt="After: redesigned dashboard, desktop"><figcaption>After (desktop)</figcaption></figure>
+    <figure><img src="/static/compare/slop-phone.png" alt="Before: first version of the dashboard, phone"><figcaption>Before (phone)</figcaption></figure>
+    <figure><img src="/static/compare/final-phone.png" alt="After: redesigned dashboard, phone"><figcaption>After (phone)</figcaption></figure>
   </div>
 </section>
 <section class="card table-wrap">
   <table>
-    <tr><th>Row</th><th>AI slop</th><th>Engineered</th></tr>
-    <tr><td>Code structure</td><td>TODO</td><td>Packages: models, services, pipeline</td></tr>
-    <tr><td>Readability</td><td>TODO</td><td>Small functions, docstrings</td></tr>
-    <tr><td>Validation</td><td>TODO</td><td>Server-side on every POST/PUT</td></tr>
-    <tr><td>Error handling</td><td>TODO</td><td>Custom exceptions, one JSON error format</td></tr>
-    <tr><td>Security</td><td>TODO</td><td>Hashed passwords, ? placeholders, roles, no secrets in Git</td></tr>
-    <tr><td>Accessibility</td><td>TODO</td><td>Labels, focus outlines, contrast, keyboard use</td></tr>
-    <tr><td>Responsiveness</td><td>TODO</td><td>Grid layout, scrolling tables</td></tr>
-    <tr><td>Performance</td><td>TODO</td><td>Indexed queries, one query for all logs</td></tr>
-    <tr><td>Tests</td><td>TODO</td><td>unittest suite, mocked external API</td></tr>
-    <tr><td>Documentation</td><td>TODO</td><td>17-section README</td></tr>
+    <tr><th>Row</th><th>Before (ai-slop)</th><th>After (engineered)</th></tr>
+    <tr><td>Code structure</td><td>Same packages: models, services, pipeline</td><td>Packages: models, services, pipeline</td></tr>
+    <tr><td>Readability</td><td>Same small functions and docstrings</td><td>Small functions, docstrings</td></tr>
+    <tr><td>Validation</td><td>Same server-side checks</td><td>Server-side on every POST/PUT</td></tr>
+    <tr><td>Error handling</td><td>Same custom exceptions</td><td>Custom exceptions, one JSON error format</td></tr>
+    <tr><td>Security</td><td>Same hashed passwords and roles</td><td>Hashed passwords, ? placeholders, roles, no secrets in Git</td></tr>
+    <tr><td>Accessibility</td><td>Status labels were tinted text on a tinted background; all stat cards looked alike</td><td>Solid status labels, overdue count stands out, 44 px controls, focus outlines, labels, keyboard use</td></tr>
+    <tr><td>Responsiveness</td><td>Menu wrapped onto three rows on a phone and one stat card sat alone</td><td>One swipeable menu row, overdue card first, 2 x 2 grid, scrolling tables</td></tr>
+    <tr><td>Performance</td><td>Same queries</td><td>Indexed queries, one query for all logs</td></tr>
+    <tr><td>Tests</td><td>Same suite: 125 tests, all pass</td><td>unittest suite, mocked external API</td></tr>
+    <tr><td>Documentation</td><td>Same 17-section README</td><td>17-section README</td></tr>
   </table>
 </section>
 {% endblock %}

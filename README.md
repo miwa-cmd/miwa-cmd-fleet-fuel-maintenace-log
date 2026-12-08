@@ -207,7 +207,22 @@ Platform: Render free web service. `render.yaml` sets build `pip install -r requ
 Free-tier limits met: the service sleeps after 15 minutes idle (about a minute to wake) and the SQLite file is not permanent, so the app reseeds sample data when empty. `TODO: add anything else you run into.`
 
 ## 15. AI Slop vs. engineered comparison
-`TODO`: before/after screenshots (desktop and phone) in `static/compare/`, the `ai-slop/` branch or folder, and results of running the unit tests against both versions. The in-app **Compare** page and the table skeleton are already in the system.
+**Before** is the first version of the interface, kept as it was on the `ai-slop` branch (`git switch ai-slop`). **After** is the redesigned interface on `main`. The same dashboard page is shown in both, on a 1280 px desktop and a 390 px phone. The in-app **Compare** page (`/compare`) shows the same images and a table.
+
+| | Before (`ai-slop`) | After (`main`) |
+| --- | --- | --- |
+| Desktop | ![Before, desktop](static/compare/slop-desktop.png) | ![After, desktop](static/compare/final-desktop.png) |
+| Phone | ![Before, phone](static/compare/slop-phone.png) | ![After, phone](static/compare/final-phone.png) |
+
+What changed (interface only; the Python code, API and database are the same in both):
+
+- **Phone menu:** the menu wrapped onto three rows and filled half of the screen. It is now one row that swipes sideways.
+- **Phone dashboard:** the fifth stat card sat alone under the others. The overdue count is now first and full width, and the other four sit in a 2 x 2 grid.
+- **Overdue jobs:** all five stat cards looked the same. The overdue count is now the largest number and is red.
+- **Status labels:** tinted text on a tinted background. Now solid fills (white on red, dark on yellow) that are easier to read.
+- **Type and colour:** the generic dark theme and system font were replaced by a light signage style (Barlow and Barlow Condensed, bundled in `static/fonts/`, so no internet is needed) with an asphalt, yellow and red palette.
+
+Unit tests: the suite passes before the redesign (`docs/slop-test-results.txt`, 125 tests, OK) and after it (`docs/test-results.txt`). The redesign touched only `static/style.css` and `templates/base.html`.
 
 ## 16. AI usage disclosure
 `TODO`: list every AI tool and skill used and for what. (Example: Claude was used to draft the first version of the project structure, tests and README; the group reviewed, ran and edited everything.)
@@ -215,6 +230,6 @@ Free-tier limits met: the service sleeps after 15 minutes idle (about a minute t
 ## 17. Contributors
 | Name | GitHub username | Role / parts built |
 | --- | --- | --- |
-| `Mark Neilson Tol` | `miwa-cmd` | `TODO` |
-| `Jim Mark Montemayor` | `montemayorjimmark` | `TODO` |
-| `Christian James Abalos` | `christianabalos` | `TODO` |
+| Mark Neilson Tol | `miwa-cmd` | `TODO` |
+| Jim Mark Montemayor | `montemayorjimmark` | `TODO` |
+| Christian James Abalos | `christianabalos` | `TODO` |
