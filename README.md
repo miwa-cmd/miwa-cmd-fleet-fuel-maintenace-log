@@ -225,7 +225,17 @@ What changed (interface only; the Python code, API and database are the same in 
 Unit tests: the suite passes before the redesign (`docs/slop-test-results.txt`, 125 tests, OK) and after it (`docs/test-results.txt`). The redesign touched only `static/style.css` and `templates/base.html`.
 
 ## 16. AI usage disclosure
-`TODO`: list every AI tool and skill used and for what. (Example: Claude was used to draft the first version of the project structure, tests and README; the group reviewed, ran and edited everything.)
+AI tool used: **Claude** (Anthropic), in the Claude chat app. The group ran the app and the tests, took the screenshots, and made the commits and pushes. Claude did not have access to the repository or to GitHub.
+
+| What | How Claude was used | Files |
+| --- | --- | --- |
+| Git help | Explained why a teammate did not appear as a contributor (the commit email was not linked to a GitHub account) and gave the Git commands for pulling, branching, committing and pushing | none |
+| README | Checked the README against the code (API table, seed counts, test count), filled the contributors table and sections 15 and 16, and wrote the instructions for taking screenshots | `README.md` |
+| Interface redesign | Wrote the new look (colours, type, dashboard layout, phone menu) after the group asked for a less generic design | `static/style.css`, `templates/base.html` |
+| Fonts | Packaged the Barlow and Barlow Condensed fonts from the open-source Fontsource packages (SIL Open Font License) so the app works without internet | `static/fonts/` |
+| Compare page | Wrote the before/after wording and the table | `templates/compare.html` |
+
+`TODO`: add any other AI tool or use that is not listed here (for example, the first version of the code, the tests or the diagrams).
 
 ## 17. Contributors
 | Name | GitHub username | Role / parts built |
