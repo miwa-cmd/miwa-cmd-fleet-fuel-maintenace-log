@@ -215,6 +215,6 @@ Free-tier limits met: the service sleeps after 15 minutes idle (about a minute t
 ## 17. Contributors
 | Name | GitHub username | Role / parts built |
 | --- | --- | --- |
-| `TODO` | `TODO` | `TODO` |
-| `TODO` | `TODO` | `TODO` |
-| `TODO` | `TODO` | `TODO` |
+| `Mark Neilson Tol` | `miwa-cmd` | `TODO` |
+| `Jim Mark Montemayor` | `montemayorjimmark` | `TODO` |
+| `Christian James Abalos` | `christianabalos` | `TODO` |
