@@ -24,13 +24,13 @@ See above. Test logins are in section 12.
 ## 3. Features (with screenshots)
 | Feature | Screenshot |
 | --- | --- |
-| Dashboard: fleet km/L, fuel cost per km, overdue jobs | `![dashboard](docs/screenshots/dashboard.png) |
-| Vehicles: add, edit, delete, efficiency rating per vehicle type | `![vehicles](docs/screenshots/vehicles.png) |
-| Fuel log with odometer checks, edit and delete | `![fuel](docs/screenshots/fuel.png) |
-| Maintenance alerts (overdue / due soon) and service history | `![maintenance](docs/screenshots/maintenance.png) |
-| Monthly expense report with Matplotlib chart and category tree | `![report](docs/screenshots/report.png) |
-| Pipeline page with last-run status per stage | `![pipeline](docs/screenshots/pipeline.png) |
-| Route distance check (OSRM) | `![Route check](docs/screenshots/route.png)<br>API only: returns JSON, no form in the UI |
+| Dashboard: fleet km/L, fuel cost per km, overdue jobs | ![Dashboard](docs/screenshots/dashboard.png) |
+| Vehicles: add, edit, delete, efficiency rating per vehicle type | ![Vehicles](docs/screenshots/vehicles.png) |
+| Fuel log with odometer checks, edit and delete | ![Fuel log](docs/screenshots/fuel.png) |
+| Maintenance alerts (overdue / due soon) and service history | ![Maintenance](docs/screenshots/maintenance.png) |
+| Monthly expense report with Matplotlib chart and category tree | ![Monthly report](docs/screenshots/report.png) |
+| Pipeline page with last-run status per stage | ![Pipeline](docs/screenshots/pipeline.png) |
+| Route distance check (OSRM). API only: it returns JSON and has no form in the UI | ![Route check](docs/screenshots/route.png) |
 
 ## 4. Tech stack
 - **Language/runtime:** Python 3.11 or newer (developed on 3.12)
@@ -198,7 +198,9 @@ Seed: `python -m scripts.seed --reset` (made-up names, hashed passwords). The ap
 ```bash
 python -m unittest discover -s tests -v 2> docs/test-results.txt
 ```
-135 tests cover: arithmetic and efficiency edge cases, vehicle subclasses and overridden methods, maintenance status boundaries, recursion, validation, every pipeline stage (positive, negative, boundary), every custom exception, API endpoints with the Flask test client (status codes, JSON, roles), and the OSRM service with `unittest.mock.patch` (success, cache, timeout, bad route). Output saved in `docs/test-results.txt`. `![Test run](docs/screenshots/tests.png)
+135 tests cover: arithmetic and efficiency edge cases, vehicle subclasses and overridden methods, maintenance status boundaries, maintenance record validation, recursion, validation, every pipeline stage (positive, negative, boundary), every custom exception, API endpoints with the Flask test client (status codes, JSON, roles), and the OSRM service with `unittest.mock.patch` (success, cache, timeout, bad route). Output saved in `docs/test-results.txt`.
+
+![Test run: Ran 135 tests, OK](docs/screenshots/tests.png)
 
 ## 14. Deployment
 Platform: Render free web service. `render.yaml` sets build `pip install -r requirements.txt` and start `gunicorn app:app`.
@@ -222,7 +224,7 @@ What changed (interface only; the Python code, API and database are the same in 
 - **Status labels:** tinted text on a tinted background. Now solid fills (white on red, dark on yellow) that are easier to read.
 - **Type and colour:** the generic dark theme and system font were replaced by a light signage style (Barlow and Barlow Condensed, bundled in `static/fonts/`, so no internet is needed) with an asphalt, yellow and red palette.
 
-Unit tests: the suite passes before the redesign (`docs/slop-test-results.txt`, 125 tests, OK) and after it (docs/test-results.txt, 135 tests, OK; 10 tests were added between the two runs). The redesign touched only `static/style.css` and `templates/base.html`.
+Unit tests: the suite passes before the redesign (`docs/slop-test-results.txt`, 125 tests, OK) and after it (`docs/test-results.txt`, 135 tests, OK). The 10 extra tests were added between the two runs. The redesign touched only `static/style.css` and `templates/base.html`.
 
 ## 16. AI usage disclosure
 AI tool used: **Claude** (Anthropic), in the Claude chat app. The group ran the app and the tests, took the screenshots, and made the commits and pushes. Claude did not have access to the repository or to GitHub.
@@ -235,11 +237,11 @@ AI tool used: **Claude** (Anthropic), in the Claude chat app. The group ran the 
 | Fonts | Packaged the Barlow and Barlow Condensed fonts from the open-source Fontsource packages (SIL Open Font License) so the app works without internet | `static/fonts/` |
 | Compare page | Wrote the before/after wording and the table | `templates/compare.html` |
 
-`TODO`: add any other AI tool or use that is not listed here (for example, the first version of the code, the tests or the diagrams).
+No other AI tool (such as ChatGPT, GitHub Copilot or Gemini) was used in this project. Claude is the only AI tool used.
 
 ## 17. Contributors
 | Name | GitHub username | Role / parts built |
 | --- | --- | --- |
-| Mark Neilson Tol | `miwa-cmd` | `TODO` |
-| Jim Mark Montemayor | `montemayorjimmark` | `TODO` |
-| Christian James Abalos | `christianabalos` | `TODO` |
+| Mark Neilson Tol | `miwa-cmd` | Repository owner. Ran the app and the tests, took the screenshots, did the before/after interface comparison (section 15), and merged the pull requests. |
+| Jim Mark Montemayor | `montemayorjimmark` | Deployment cleanup (`render.yaml`, `requirements.txt`). |
+| Christian James Abalos | `christianabalos` | Wrote the maintenance record validation tests (`tests/test_maintenance_validation.py`, 8 test cases: valid record, zero cost, maximum cost, negative cost, excessive cost, invalid category, future service date, missing description). Pull request #3. |
