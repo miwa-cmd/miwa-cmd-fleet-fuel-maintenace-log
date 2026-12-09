@@ -12,8 +12,8 @@
   <span class="brand">Fleet Log</span>
   {% if user %}
   <nav aria-label="Main">
-    {% for slug, label, path in [('dashboard','Dashboard','/'),('vehicles','Vehicles','/vehicles'),('fuel','Fuel','/fuel'),('maintenance','Maintenance','/maintenance'),('reports','Report','/reports'),('pipeline','Pipeline','/pipeline'),('compare','Compare','/compare')] %}
-    <a href="{{ path }}" {% if page == slug %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% for slug, label, path in [('dashboard','Dashboard','/'),('vehicles','Vehicles','/vehicles'),('fuel','Fuel','/fuel'),('maintenance','Maintenance','/maintenance'),('reports','Report','/reports'),('pipeline','Pipeline','/pipeline'),('compare','Compare','/compare'),('team','Team','/team')] %}
+    {% if can_see(slug) %}<a href="{{ path }}" {% if page == slug %}aria-current="page"{% endif %}>{{ label }}</a>{% endif %}
     {% endfor %}
     <a href="/architecture">Architecture</a>
   </nav>

@@ -49,7 +49,7 @@ class TestAuth(ApiTestCase):
 
     def test_register_new_user_then_use_session(self):
         res = self.client.post("/api/register", json={"username": "new_user1", "full_name": "New User",
-                                                      "role": "driver", "password": "secret123"})
+                                                      "role": "owner", "password": "secret123"})
         self.assertEqual(res.status_code, 201)
         self.assertEqual(self.client.get("/api/me").get_json()["username"], "new_user1")
 

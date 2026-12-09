@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card" id="team-form-card">
+  <h2 style="margin-top:0">Add an account</h2>
+  <form id="team-form" class="row" data-endpoint="/api/users">
+    <label>Full name <input name="full_name" required minlength="2" maxlength="60"></label>
+    <label>Username <input name="username" required minlength="3" maxlength="30" pattern="[a-zA-Z0-9_]+"></label>
+    <label>Role
+      <select name="role"><option value="driver">Driver</option><option value="mechanic">Mechanic</option><option value="owner">Fleet owner</option></select>
+    </label>
+    <label>Temporary password <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+    <button type="submit">Create account</button>
+  </form>
+  <div class="msg" role="alert"></div>
+  <p class="muted">Use the driver's ID below when assigning a driver to a vehicle.</p>
+</section>
+<div class="card table-wrap"><div id="team-table" class="empty">Loading…</div></div>
+{% endblock %}

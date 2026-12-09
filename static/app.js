@@ -238,6 +238,15 @@ async function loadPipeline() {
   };
 }
 
+// ---------- team ----------
+async function loadTeam() {
+  const users = await api("/api/users");
+  table($("#team-table"), users, [
+    {label: "ID", get: u => u.id}, {label: "Name", get: u => u.full_name},
+    {label: "Username", get: u => u.username}, {label: "Role", html: u => badge(u.role)},
+  ]);
+}
+
 // ---------- boot ----------
 (async function () {
   try {
@@ -264,5 +273,6 @@ async function loadPipeline() {
     }
     if (page === "reports") { $("#month-input").addEventListener("change", loadReport); await loadReport(); }
     if (page === "pipeline") await loadPipeline();
+    if (page === "team") { wireForm($("#team-form"), {onSaved: loadTeam}); await loadTeam(); }
   } catch (e) { const box = $(".msg"); if (box) say(document, e.message); else console.error(e); }
 })();

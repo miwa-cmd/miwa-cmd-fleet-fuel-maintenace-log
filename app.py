@@ -13,7 +13,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from db import connect, init_db
 from exceptions import (AuthError, FleetError, PermissionDenied, ValidationError)
 from pipeline import run as pipeline_run
-from services import osrm, repo, reports, validation
+from services import access, osrm, repo, reports, validation
 
 load_dotenv()
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -89,7 +89,26 @@ def create_app(config=None):
         user = current_user()
         if user is None:
             return redirect(url_for("login_page"))
+        if not access.can_open(user["role"], name):
+            return redirect(url_for("dashboard_page"))  # your role has no page here
         return render_template(template, title=title, page=name, user=user)
+
+    @app.context_processor
+    def inject_access():
+        user = current_user()
+        return {"can_see": lambda slug: bool(user) and access.can_open(user["role"], slug)}
+
+    def scope():
+        """Driver's user id (they only see their own vehicles) or None for everyone else."""
+        return access.driver_scope(current_user())
+
+    def ensure_vehicle(vehicle_id):
+        driver = scope()
+        if driver is not None and repo.get_vehicle(db(), vehicle_id)["driver_id"] != driver:
+            raise PermissionDenied("That vehicle is not assigned to you")
+
+    def allowed_ids():
+        return {v["id"] for v in repo.list_vehicles(db(), scope())}
 
     def limit_offset():
         limit = validation.get_number(request.args, "limit", "limit", 1, 500, integer=True, required=False) or 100
@@ -154,6 +173,10 @@ def create_app(config=None):
     def pipeline_page():
         return page("pipeline.html", "Pipeline", "pipeline")
 
+    @app.get("/team")
+    def team_page():
+        return page("team.html", "Team accounts", "team")
+
     @app.get("/compare")
     def compare_page():
         return page("compare.html", "AI slop vs engineered", "compare")
@@ -173,9 +196,24 @@ def create_app(config=None):
     @app.post("/api/register")
     def register():
         clean = validation.validate_user(payload())
+        if clean["role"] != "owner":  # anyone can sign up as a fleet owner; staff accounts come from an owner
+            raise PermissionDenied("Driver and mechanic accounts are created by a fleet owner")
         user_id = repo.create_user(db(), clean["username"], clean["full_name"], clean["role"],
                                    generate_password_hash(clean["password"]))
         session["user_id"] = user_id
+        return jsonify(public_user(repo.find_user_by_id(db(), user_id))), 201
+
+    @app.get("/api/users")
+    @api_role("owner")
+    def users_list():
+        return jsonify(repo.list_users(db()))
+
+    @app.post("/api/users")
+    @api_role("owner")
+    def users_create():
+        clean = validation.validate_user(payload())
+        user_id = repo.create_user(db(), clean["username"], clean["full_name"], clean["role"],
+                                   generate_password_hash(clean["password"]))
         return jsonify(public_user(repo.find_user_by_id(db(), user_id))), 201
 
     @app.post("/api/login")
@@ -202,11 +240,13 @@ def create_app(config=None):
     @app.get("/api/vehicles")
     @api_role()
     def vehicles_list():
-        return jsonify(reports.fleet_overview(db()))
+        ids = allowed_ids()
+        return jsonify([row for row in reports.fleet_overview(db()) if row["id"] in ids])
 
     @app.get("/api/vehicles/<int:vehicle_id>")
     @api_role()
     def vehicles_get(vehicle_id):
+        ensure_vehicle(vehicle_id)
         return jsonify(repo.get_vehicle(db(), vehicle_id))
 
     @app.post("/api/vehicles")
@@ -230,31 +270,39 @@ def create_app(config=None):
     @app.get("/api/vehicles/<int:vehicle_id>/efficiency")
     @api_role()
     def vehicles_efficiency(vehicle_id):
+        ensure_vehicle(vehicle_id)
         return jsonify(reports.vehicle_efficiency(db(), vehicle_id))
 
     # ---------- API: fuel logs ----------
     @app.get("/api/fuel-logs")
-    @api_role()
+    @api_role("owner", "driver")
     def fuel_list():
         limit, offset = limit_offset()
-        return jsonify(repo.list_fuel_logs(db(), optional_id("vehicle_id"), limit, offset))
+        vehicle_id = optional_id("vehicle_id")
+        if vehicle_id is not None:
+            ensure_vehicle(vehicle_id)
+        return jsonify(repo.list_fuel_logs(db(), vehicle_id, limit, offset, driver_id=scope()))
 
     @app.get("/api/fuel-logs/<int:log_id>")
-    @api_role()
+    @api_role("owner", "driver")
     def fuel_get(log_id):
-        return jsonify(repo.get_fuel_log(db(), log_id))
+        log = repo.get_fuel_log(db(), log_id)
+        ensure_vehicle(log["vehicle_id"])
+        return jsonify(log)
 
     @app.post("/api/fuel-logs")
     @api_role("owner", "driver")
     def fuel_create():
         data = payload()
         vehicle_id = validation.get_number(data, "vehicle_id", "Vehicle", 1, 10**9, integer=True)
+        ensure_vehicle(vehicle_id)
         clean = validation.validate_fuel(data, today())
         return jsonify(repo.insert_fuel_log(db(), vehicle_id, clean, driver_id=current_user()["id"])), 201
 
     @app.put("/api/fuel-logs/<int:log_id>")
     @api_role("owner", "driver")
     def fuel_update(log_id):
+        ensure_vehicle(repo.get_fuel_log(db(), log_id)["vehicle_id"])
         clean = validation.validate_fuel(payload(), today())
         return jsonify(repo.update_fuel_log(db(), log_id, clean))
 
@@ -268,7 +316,10 @@ def create_app(config=None):
     @app.get("/api/maintenance/tasks")
     @api_role()
     def tasks_list():
-        return jsonify(repo.list_tasks(db(), optional_id("vehicle_id")))
+        vehicle_id = optional_id("vehicle_id")
+        if vehicle_id is not None:
+            ensure_vehicle(vehicle_id)
+        return jsonify(repo.list_tasks(db(), vehicle_id, driver_id=scope()))
 
     @app.post("/api/maintenance/tasks")
     @api_role("owner", "mechanic")
@@ -281,13 +332,17 @@ def create_app(config=None):
         state = request.args.get("state")
         if state not in (None, "attention", "overdue", "due_soon", "ok"):
             raise ValidationError("state must be attention, overdue, due_soon or ok")
-        return jsonify(reports.maintenance_alerts(db(), today(), state))
+        ids = allowed_ids()
+        return jsonify([row for row in reports.maintenance_alerts(db(), today(), state) if row["vehicle_id"] in ids])
 
     @app.get("/api/maintenance/records")
     @api_role()
     def records_list():
         limit, offset = limit_offset()
-        return jsonify(repo.list_records(db(), optional_id("vehicle_id"), limit, offset))
+        vehicle_id = optional_id("vehicle_id")
+        if vehicle_id is not None:
+            ensure_vehicle(vehicle_id)
+        return jsonify(repo.list_records(db(), vehicle_id, limit, offset, driver_id=scope()))
 
     @app.post("/api/maintenance/records")
     @api_role("owner", "mechanic")
@@ -306,19 +361,19 @@ def create_app(config=None):
         return validation.parse_month(request.args.get("month") or today().strftime("%Y-%m"))
 
     @app.get("/api/reports/monthly")
-    @api_role()
+    @api_role("owner")
     def report_monthly():
         return jsonify(reports.monthly_report(db(), month_arg()))
 
     @app.get("/api/reports/monthly.png")
-    @api_role()
+    @api_role("owner")
     def report_chart():
         png = reports.render_chart(reports.monthly_report(db(), month_arg()))
         return Response(png, mimetype="image/png")
 
     # ---------- API: pipeline and external route API ----------
     @app.get("/api/pipeline/last")
-    @api_role()
+    @api_role("owner")
     def pipeline_last():
         info = pipeline_run.last_run(db())
         return jsonify(info if info else {"run_id": None, "status": "never run", "stages": []})
@@ -330,7 +385,7 @@ def create_app(config=None):
         return jsonify(pipeline_run.last_run(db()) or summary), 201
 
     @app.get("/api/route-distance")
-    @api_role()
+    @api_role("owner", "driver")
     def route_distance():
         try:
             lat1, lon1, lat2, lon2 = (float(request.args[k]) for k in ("lat1", "lon1", "lat2", "lon2"))

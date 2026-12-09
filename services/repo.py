@@ -30,14 +30,19 @@ def find_user(conn, username):
     return dict(row) if row else None
 
 
+def list_users(conn):
+    return _rows(conn.execute("SELECT id, username, full_name, role FROM users ORDER BY role, username"))
+
+
 def find_user_by_id(conn, user_id):
     row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     return dict(row) if row else None
 
 
 # ---------- vehicles ----------
-def list_vehicles(conn):
-    return _rows(conn.execute("SELECT * FROM vehicles ORDER BY plate"))
+def list_vehicles(conn, driver_id=None):
+    return _rows(conn.execute(
+        "SELECT * FROM vehicles WHERE (? IS NULL OR driver_id = ?) ORDER BY plate", (driver_id, driver_id)))
 
 
 def get_vehicle(conn, vehicle_id):
@@ -116,12 +121,12 @@ def get_fuel_log(conn, log_id):
     return dict(row)
 
 
-def list_fuel_logs(conn, vehicle_id=None, limit=100, offset=0):
+def list_fuel_logs(conn, vehicle_id=None, limit=100, offset=0, driver_id=None):
     cur = conn.execute(
         "SELECT f.*, v.plate FROM fuel_logs f JOIN vehicles v ON v.id = f.vehicle_id "
-        "WHERE (? IS NULL OR f.vehicle_id = ?) "
+        "WHERE (? IS NULL OR f.vehicle_id = ?) AND (? IS NULL OR v.driver_id = ?) "
         "ORDER BY f.log_date DESC, f.odometer_km DESC LIMIT ? OFFSET ?",
-        (vehicle_id, vehicle_id, limit, offset),
+        (vehicle_id, vehicle_id, driver_id, driver_id, limit, offset),
     )
     return _rows(cur)
 
@@ -190,12 +195,12 @@ def delete_fuel_log(conn, log_id):
 
 
 # ---------- maintenance ----------
-def list_tasks(conn, vehicle_id=None):
+def list_tasks(conn, vehicle_id=None, driver_id=None):
     cur = conn.execute(
         "SELECT t.*, v.plate, v.odometer_km AS current_odometer, v.kind FROM maintenance_tasks t "
         "JOIN vehicles v ON v.id = t.vehicle_id WHERE (? IS NULL OR t.vehicle_id = ?) "
-        "ORDER BY v.plate, t.name",
-        (vehicle_id, vehicle_id),
+        "AND (? IS NULL OR v.driver_id = ?) ORDER BY v.plate, t.name",
+        (vehicle_id, vehicle_id, driver_id, driver_id),
     )
     return _rows(cur)
 
@@ -212,11 +217,12 @@ def insert_task(conn, clean):
     return _rows(conn.execute("SELECT * FROM maintenance_tasks WHERE id = ?", (cur.lastrowid,)))[0]
 
 
-def list_records(conn, vehicle_id=None, limit=100, offset=0):
+def list_records(conn, vehicle_id=None, limit=100, offset=0, driver_id=None):
     cur = conn.execute(
         "SELECT r.*, v.plate FROM maintenance_records r JOIN vehicles v ON v.id = r.vehicle_id "
-        "WHERE (? IS NULL OR r.vehicle_id = ?) ORDER BY r.service_date DESC, r.id DESC LIMIT ? OFFSET ?",
-        (vehicle_id, vehicle_id, limit, offset),
+        "WHERE (? IS NULL OR r.vehicle_id = ?) AND (? IS NULL OR v.driver_id = ?) "
+        "ORDER BY r.service_date DESC, r.id DESC LIMIT ? OFFSET ?",
+        (vehicle_id, vehicle_id, driver_id, driver_id, limit, offset),
     )
     return _rows(cur)
 
