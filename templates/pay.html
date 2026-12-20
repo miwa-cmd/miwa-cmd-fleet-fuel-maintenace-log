@@ -3,7 +3,6 @@
 <section class="card checkout" id="checkout" data-rental="{{ rental.id }}" data-balance="{{ plan.balance }}"
          data-down="{{ plan.down_payment if plan.down_payment and plan.down_payment < plan.balance else '' }}" data-minpart="{{ plan.min_part }}">
   <p class="demo-banner" role="note"><b>Demo only.</b> This is a practice checkout. No real GCash account is used and no money moves.</p>
-  {% if rental.status == 'pending' %}<p class="notice" role="note">The owner has not answered this booking yet. You can pay now. Your money is held and goes back to you if the owner declines or you cancel.</p>{% endif %}
   <dl class="pay-summary">
     <div><dt>Vehicle</dt><dd>{{ rental.plate }}, {{ rental.make_model }}</dd></div>
     <div><dt>Dates</dt><dd>{{ rental.start_date }} to {{ rental.end_date }} ({{ rental.days }} day{{ '' if rental.days == 1 else 's' }})</dd></div>

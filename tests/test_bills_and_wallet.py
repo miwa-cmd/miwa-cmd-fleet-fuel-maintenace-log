@@ -1,4 +1,4 @@
-"""QR payments that feel real: paying while a booking is pending, the owner collecting at the counter, and a
+"""QR payments that feel real: paying only after the owner confirms, the owner collecting at the counter, and a
 mechanic's bill that the owner pays (it becomes a service record and shows up in the vehicle's expenses)."""
 from datetime import datetime, timedelta, timezone
 
@@ -21,46 +21,47 @@ class WalletCase(PayCase):
         return self.app.test_client().post(f"/api/gcash-demo/{token_of(url)}/approve", json={"pin": pin})
 
 
-class TestPayWhilePending(WalletCase):
-    def pending_paid(self):
-        rental = self.book(self.vehicle()).get_json()
+class TestPayOnlyAfterConfirm(WalletCase):
+    """An online booking cannot be paid until the owner confirms it."""
+    def paid_confirmed(self):
+        rental = self.confirmed_booking()
         made = self.qr(rental).get_json()
         self.assertEqual(self.phone_pays(made["qr_url"]).status_code, 200)
         return rental
 
-    def test_renter_can_pay_right_after_booking_and_it_is_held(self):
-        rental = self.pending_paid()
-        row = self.rental_row(rental["id"])
-        self.assertEqual((row["status"], row["payment_status"]), ("pending", "paid"))
+    def test_pending_booking_cannot_be_paid_by_qr_or_number(self):
+        rental = self.book(self.vehicle()).get_json()
+        res = self.qr(rental)
+        self.assertEqual(res.status_code, 409)
+        self.assertIn("once the owner confirms", res.get_json()["error"])
+        self.assertEqual(self.start(rental, mobile="0917 123 4567").status_code, 409)
+        self.assertEqual(self.rental_row(rental["id"])["payment_status"], "unpaid")
+
+    def test_owner_cannot_record_cash_on_a_pending_online_booking(self):
+        rental = self.book(self.vehicle()).get_json()
         self.as_user("owner01")
-        summary = self.client.get("/api/payments/summary").get_json()
-        self.assertEqual(summary["held"], rental["total_price"])
+        res = self.client.post(f"/api/rentals/{rental['id']}/payments", json={"method": "cash"})
+        self.assertEqual(res.status_code, 409)
 
-    def test_held_money_goes_back_when_the_owner_rejects(self):
-        rental = self.pending_paid()
-        self.assertEqual(self.move(rental["id"], "rejected").status_code, 200)
-        self.assertEqual(self.rental_row(rental["id"])["payment_status"], "refunded")
-
-    def test_held_money_goes_back_when_the_renter_cancels(self):
-        rental = self.pending_paid()
-        self.assertEqual(self.move(rental["id"], "cancelled", user="renter01").status_code, 200)
-        self.assertEqual(self.rental_row(rental["id"])["payment_status"], "refunded")
-
-    def test_confirming_keeps_the_payment(self):
-        rental = self.pending_paid()
-        self.move(rental["id"], "confirmed")
+    def test_renter_can_pay_once_the_owner_confirms(self):
+        rental = self.paid_confirmed()
         row = self.rental_row(rental["id"])
         self.assertEqual((row["status"], row["payment_status"]), ("confirmed", "paid"))
 
-    def test_waiting_qr_stops_working_when_the_booking_is_rejected(self):
-        rental = self.book(self.vehicle()).get_json()
+    def test_payment_goes_back_when_a_confirmed_booking_is_cancelled(self):
+        rental = self.paid_confirmed()
+        self.assertEqual(self.move(rental["id"], "cancelled").status_code, 200)
+        self.assertEqual(self.rental_row(rental["id"])["payment_status"], "refunded")
+
+    def test_waiting_qr_stops_working_when_the_booking_is_cancelled(self):
+        rental = self.confirmed_booking()
         made = self.qr(rental).get_json()
-        self.move(rental["id"], "rejected")
+        self.move(rental["id"], "cancelled")
         res = self.phone_pays(made["qr_url"])
         self.assertEqual(res.status_code, 409)
 
     def test_approve_shows_a_wallet_balance_that_drops_by_the_amount(self):
-        rental = self.book(self.vehicle()).get_json()
+        rental = self.confirmed_booking()
         made = self.qr(rental).get_json()
         self.assertIn("expires_at", made)
         done = self.phone_pays(made["qr_url"]).get_json()

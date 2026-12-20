@@ -4,8 +4,9 @@ Paying in parts: the first payment must be at least a 30% down payment (or the f
 from 100 pesos up works, or whatever is left. The owner can record any cash amount. The balance is the booking's total
 minus everything paid, and a payment can never be more than the balance.
 
-A renter can pay as soon as they book. Money paid on a pending booking is held: it counts as collected only after the
-owner confirms, and it goes back (refunded) if the owner rejects it or the renter cancels.
+An online booking cannot be paid until the owner confirms it. While it is pending the renter can only wait or cancel.
+A walk-in booking the owner enters starts as confirmed, so it can be paid right away. Money already paid goes back
+(refunded) if a confirmed booking is later cancelled.
 
 Two ways to pay with GCash (both simulated):
   QR     a QR code opens a practice GCash page on the phone. The renter types any 4 digit PIN to approve.
@@ -26,7 +27,7 @@ from services import rentals
 
 MAX_OTP_ATTEMPTS = 3
 DECLINED_SUFFIX = "0000"
-PAYABLE_RENTAL_STATUSES = ("pending", "confirmed", "completed")  # pending: the money is held until the owner answers
+PAYABLE_RENTAL_STATUSES = ("confirmed", "completed")  # pending online bookings wait for the owner first
 MIN_DOWNPAYMENT_RATE = 0.30
 MIN_PART = 100.0
 QR_MINUTES = 15
@@ -96,6 +97,8 @@ def plan(conn, rental):
 
 
 def _check_payable(conn, rental):
+    if rental["status"] == "pending":
+        raise ConflictError("You can pay once the owner confirms your booking")
     if rental["status"] not in PAYABLE_RENTAL_STATUSES:
         raise ConflictError("This booking is closed, so it cannot be paid")
     if plan(conn, rental)["balance"] <= 0.005:
@@ -282,9 +285,6 @@ def count_payments(conn, renter_id=None, status=None):
 
 
 def summary(conn):
-    held = conn.execute(
-        "SELECT COALESCE(SUM(p.amount), 0) FROM payments p JOIN rentals r ON r.id = p.rental_id "
-        "WHERE p.status = 'paid' AND r.status = 'pending'").fetchone()[0]
     row = conn.execute(
         "SELECT COALESCE(SUM(CASE WHEN status = 'paid' THEN amount END), 0) AS collected, "
         "COALESCE(SUM(CASE WHEN status = 'refunded' THEN amount END), 0) AS refunded, "
@@ -292,5 +292,4 @@ def summary(conn):
         "COALESCE(SUM(CASE WHEN status = 'paid' AND method = 'cash' THEN amount END), 0) AS cash, "
         "COUNT(CASE WHEN status = 'paid' THEN 1 END) AS payments FROM payments").fetchone()
     result = {k: round(row[k], 2) if k != "payments" else row[k] for k in row.keys()}
-    result["held"] = round(held, 2)  # paid on a booking the owner has not answered yet: still returnable
     return result

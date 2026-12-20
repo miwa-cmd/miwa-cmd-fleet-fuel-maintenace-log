@@ -1,6 +1,6 @@
 """Rentals: price, availability and the booking life cycle.
 
-Status flow: a renter's request starts as pending. The owner confirms or rejects it. A confirmed rental
+Status flow: a renter's request starts as pending. A rental can only be completed once it is fully paid (part payments are fine until then). The owner confirms or rejects it. A confirmed rental
 ends as completed (vehicle returned) or cancelled. A booking the owner enters for a walk-in customer
 starts as confirmed. Only confirmed rentals block dates, so two renters can ask for the same days and
 the owner picks one.
@@ -141,6 +141,8 @@ def change_status(conn, rental_id, new_status, user, today):
         _require_free(conn, rental["vehicle_id"], rental["start_date"], rental["end_date"], exclude_id=rental_id)
     if new_status == "completed" and rental["start_date"] > today.isoformat():
         raise ValidationError("This rental has not started yet")
+    if new_status == "completed" and rental["balance"] > 0.005:  # a part payment is fine, but the booking cannot close until it is all paid
+        raise ConflictError(f"This booking still has a balance of {rental['balance']:.2f} pesos. It must be fully paid before it is marked returned")
     conn.execute("UPDATE rentals SET status = ? WHERE id = ?", (new_status, rental_id))
     if new_status in ("cancelled", "rejected"):  # a QR still waiting for a scan is no longer good
         conn.execute("UPDATE payments SET status = 'failed' WHERE rental_id = ? AND status = 'pending'", (rental_id,))

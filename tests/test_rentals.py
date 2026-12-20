@@ -134,6 +134,22 @@ class TestStatusRules(RentalCase):
         conn.execute("UPDATE rentals SET start_date = '2026-12-01' WHERE id = ?", (rental["id"],))
         conn.commit()
         conn.close()
+        self.client.post(f"/api/rentals/{rental['id']}/payments", json={"method": "cash"})  # owner records the full payment
+        self.assertEqual(self.move(rental["id"], "completed").get_json()["status"], "completed")
+
+    def test_cannot_complete_until_fully_paid_but_part_payments_are_fine(self):
+        rental = self.book(self.vehicle()).get_json()
+        self.move(rental["id"], "confirmed")
+        conn = connect(self.app.config["DATABASE"])  # pretend the rental already began
+        conn.execute("UPDATE rentals SET start_date = '2026-12-01' WHERE id = ?", (rental["id"],))
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.move(rental["id"], "completed").status_code, 409)  # nothing paid
+        self.client.post(f"/api/rentals/{rental['id']}/payments", json={"method": "cash", "amount": 300})
+        res = self.move(rental["id"], "completed")
+        self.assertEqual(res.status_code, 409)  # part payment only: still owes the rest
+        self.assertIn("balance", res.get_json()["error"])
+        self.client.post(f"/api/rentals/{rental['id']}/payments", json={"method": "cash"})  # the rest
         self.assertEqual(self.move(rental["id"], "completed").get_json()["status"], "completed")
 
     def test_lists_are_scoped_filtered_and_paged(self):

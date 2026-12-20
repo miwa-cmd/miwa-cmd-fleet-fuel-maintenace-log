@@ -181,7 +181,7 @@ function renderTodo(s) {
   const items = [], add = (n, text, href, sev, label) => { if (n > 0) items.push({text, href, sev, label}); };
   if (role === "owner") {
     add(s.pending_rentals, `${many(s.pending_rentals, "booking request", "booking requests")} waiting for your answer`, "/rentals", "warn", "Review");
-    add(s.unpaid_rentals, `${many(s.unpaid_rentals, "confirmed booking", "confirmed bookings")} not paid yet`, "/rentals", "warn", "See bookings");
+    add(s.unpaid_rentals, `${many(s.unpaid_rentals, "confirmed booking", "confirmed bookings")} not fully paid yet`, "/rentals", "warn", "See bookings");
   }
   if (role === "owner" || role === "mechanic") {
     add(s.urgent_requests, `${many(s.urgent_requests, "urgent problem report", "urgent problem reports")} from drivers`, "/maintenance#requests", "bad", "Open");
@@ -581,10 +581,9 @@ const rentalColumns = (withCustomer) => [
   {label: "Dates", html: r => `${esc(r.start_date)} to ${esc(r.end_date)}<span class="sub">${r.days} day${r.days === 1 ? "" : "s"}</span>`},
   {label: "Total", get: r => peso(r.total_price)}, {label: "Status", html: r => badge(r.status)},
   {label: "Payment", html: r => r.payment_status === "unpaid" && !["confirmed", "completed"].includes(r.status) ? "—"
-    : badge(r.payment_status) + (r.payment_status === "partial" ? `<span class="sub">${pesoWhole(r.paid_amount)} of ${pesoWhole(r.total_price)}</span>` : "")
-      + (r.status === "pending" && r.paid_amount > 0 ? '<span class="sub">held until you answer</span>' : "")},
+    : badge(r.payment_status) + (r.payment_status === "partial" ? `<span class="sub">${pesoWhole(r.paid_amount)} of ${pesoWhole(r.total_price)}</span>` : "")},
 ];
-const canPay = r => ["pending", "confirmed", "completed"].includes(r.status) && ["unpaid", "partial"].includes(r.payment_status);
+const canPay = r => ["confirmed", "completed"].includes(r.status) && ["unpaid", "partial"].includes(r.payment_status);
 const receiptLink = r => r.payment_id ? `<a class="button small ghost" href="/receipt/${r.payment_id}">Receipt</a>` : "";
 let rentalPager = null;
 async function changeRental(id, status, reload) {
@@ -658,11 +657,10 @@ async function loadRentable() {
     form.scrollIntoView({behavior: "smooth", block: "center"});
   });
 }
-const bookingNote = r => r.status === "pending" ? (r.paid_amount > 0 ? "Waiting for the owner. Your payment is held and goes back to you if the owner declines."
-    : "Waiting for the owner to answer. You can already pay: the money is held and returned if declined.")
+const bookingNote = r => r.status === "pending" ? "Waiting for the owner to confirm. You can pay once it is confirmed."
   : r.status === "rejected" ? (r.payment_status === "refunded" ? "The owner could not accept this booking. Your payment was refunded." : "The owner could not accept this booking.")
   : r.status === "cancelled" ? (r.payment_status === "refunded" ? "Cancelled. Your payments were refunded." : "Cancelled.")
-  : r.payment_status === "paid" ? "Fully paid." : r.payment_status === "partial" ? `You still owe ${peso(r.balance)}.` : "Confirmed. Pay now to keep your booking.";
+  : r.payment_status === "paid" ? "Fully paid." : r.payment_status === "partial" ? `You still owe ${peso(r.balance)}. It must be fully paid before the booking can be closed.` : "Confirmed. Pay now to keep your booking.";
 const bookingCard = r => {
   const closed = ["cancelled", "rejected"].includes(r.status);
   const reached = [true, ["confirmed", "completed"].includes(r.status), r.payment_status === "paid", r.status === "completed"];
@@ -991,7 +989,7 @@ async function loadPipeline() {
       wireQuote($("#book-form"), $("#quote-box"));
       wireForm($("#book-form"), {onSaved: async () => {
         $("#book-card").hidden = true; $("#quote-box").textContent = "";
-        showTab("bookings"); say($("#rental-msg").parentElement, "Request sent. You can pay now: the money is held until the owner answers.", "ok");
+        showTab("bookings"); say($("#rental-msg").parentElement, "Request sent. You can pay once the owner confirms your booking.", "ok");
         await loadMyRentals();
       }});
       $("#book-cancel").onclick = () => { $("#book-card").hidden = true; };
