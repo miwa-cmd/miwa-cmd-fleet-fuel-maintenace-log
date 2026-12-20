@@ -742,6 +742,7 @@ function loadPay() {
 
   // way 2: mobile number and a code
   $("#way-number").addEventListener("click", () => { try { amount = chosenAmount(); say(box, ""); show("mobile"); } catch (e) { say(box, e.message); } });
+  $("#mobile-form").elements.mobile.addEventListener("input", ev => { ev.target.value = ev.target.value.replace(/\D/g, "").slice(0, 11); });  // digits only, 11 at most
   $("#mobile-back").onclick = () => { say(box, ""); show("amount"); };
   $("#mobile-form").addEventListener("submit", async ev => {
     ev.preventDefault();

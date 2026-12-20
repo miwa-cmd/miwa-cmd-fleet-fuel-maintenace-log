@@ -44,7 +44,7 @@
 
   <div id="step-mobile" hidden>
     <form id="mobile-form" class="row" style="grid-template-columns:1fr">
-      <label>GCash mobile number <input name="mobile" type="tel" inputmode="numeric" autocomplete="tel" placeholder="0917 123 4567" required></label>
+      <label>GCash mobile number <input name="mobile" type="tel" inputmode="numeric" autocomplete="tel" placeholder="09171234567" maxlength="11" minlength="11" pattern="09[0-9]{9}" title="11 digits, starting with 09" required></label>
       <button type="submit">Send code</button>
     </form>
     <p class="muted">Use any number that starts with 09. A number ending in <code>0000</code> pretends to have too little balance, so you can see a failed payment.</p>
