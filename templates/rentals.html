@@ -9,6 +9,15 @@
       <option value="">All bookings</option><option value="pending">Waiting for you</option><option value="confirmed">Confirmed</option>
       <option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="rejected">Rejected</option>
     </select></label></div>
+  <section class="card checkout" id="collect-card" hidden>
+    <h2 style="margin-top:0">Collect by QR <span id="collect-amount"></span></h2>
+    <p class="muted" id="collect-who"></p>
+    <div class="qr-box"><img id="collect-img" alt="QR code for the customer to scan" width="240" height="240"></div>
+    <p>Code ends in <b id="collect-countdown">--:--</b></p>
+    <p><a class="button ghost" id="collect-open" target="_blank" rel="noopener" href="#">Open the practice GCash page</a>
+       <button type="button" class="ghost" id="collect-close">Close</button></p>
+    <p class="waiting" role="status" id="collect-status">Waiting for the customer to pay…</p>
+  </section>
   <div class="card table-wrap"><div id="rental-table" class="empty">Loading…</div></div>
   <nav class="pager" id="rental-pager" aria-label="Rental pages" hidden></nav>
   <div class="msg" id="rental-msg" role="alert"></div>

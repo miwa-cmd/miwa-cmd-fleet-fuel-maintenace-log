@@ -11,11 +11,12 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from db import connect, init_db
-from exceptions import (AuthError, FleetError, NotFoundError, PermissionDenied, ValidationError)
+from exceptions import (AuthError, FleetError, GoneError, NotFoundError, PermissionDenied, ValidationError)
 from models.maintenance import maintenance_categories
 from models.vehicle import vehicle_from_row
 from pipeline import run as pipeline_run
-from services import access, exporting, expenses, issues, osrm, payments, qr, rentals, repo, reports, summary, validation
+from services import (access, bills, exporting, expenses, issues, osrm, payments, qr, rentals, repo, reports, summary,
+                      validation)
 
 load_dotenv()
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -253,6 +254,11 @@ def create_app(config=None):
         return render_template("receipt.html", title="Receipt", page="receipt", user=user,
                                payment=payments.present(payment), totals=totals)
 
+    def wallet_page(view, token, status=200):
+        """The practice GCash screen on the phone, for a rental payment or a mechanic's bill."""
+        return render_template("gcash.html", title="GCash demo", page="gcash", user=current_user(), token=token,
+                               view=view), status
+
     @app.get("/gcash/<token>")
     def gcash_page(token):
         """What the QR code on the checkout opens: a practice GCash screen (no login, the code itself is the key)."""
@@ -263,8 +269,32 @@ def create_app(config=None):
         if payment["channel"] != "qr":
             return notice("This payment code was not found.", 404)
         expired = payment["status"] == "pending" and payments.qr_expired(payment)
-        return render_template("gcash.html", title="GCash demo", page="gcash", user=current_user(), token=token,
-                               payment=payments.present(payment), expired=expired)
+        if payment["status"] == "pending" and not expired:
+            problem = None
+        else:
+            problem = "paid" if payment["status"] == "paid" else ("expired" if expired else "void")
+        shown = payments.present(payment)
+        view = {"kind": "rental", "problem": problem, "amount": payment["amount"], "reference": payment["reference"],
+                "rows": [("Pay to", "Fleet Log (demo)"),
+                         ("For", f"{payment['plate']}, {payment['start_date']} to {payment['end_date']}")],
+                "expires_at": shown.get("expires_at"), "approve_url": f"/api/gcash-demo/{token}/approve",
+                "wallet": payments.demo_wallet(token, payment["amount"])}
+        return wallet_page(view, token, 200 if problem in (None, "paid") else 410)
+
+    @app.get("/bill/<token>")
+    def bill_page(token):
+        """What a mechanic's bill QR opens. Never-seen code: 404. A used, replaced or expired code: 410 'no longer valid'."""
+        try:
+            code, bill = bills.code_by_token(db(), token)
+        except NotFoundError:
+            return notice("This payment code was not found.", 404)
+        problem = bills.code_problem(code, bill)
+        view = {"kind": "bill", "problem": problem, "amount": bill["amount"], "reference": bill["reference"],
+                "rows": [("Pay to", f"{bill['mechanic_name'] or 'Mechanic'} (demo)"),
+                         ("For", f"{bill['plate']}, {bill['description']}")],
+                "expires_at": bills.expires_at_of(code["created_at"]), "approve_url": f"/api/bill-demo/{token}/approve",
+                "wallet": payments.demo_wallet(token, bill["amount"])}
+        return wallet_page(view, token, 200 if problem in (None, "paid") else 410)
 
     @app.get("/users")
     def users_page():
@@ -598,6 +628,58 @@ def create_app(config=None):
         repo.delete_record(db(), record_id)
         return "", 204
 
+    # ---------- API: mechanic bills (the owner pays them by QR) ----------
+    @app.post("/api/bills")
+    @api_role("mechanic")
+    def bill_create():
+        clean = validation.validate_record(payload(), today())
+        bill, token = bills.create_bill(db(), clean, current_user())
+        return jsonify({**bill, "qr_url": f"{public_base()}/bill/{token}"}), 201
+
+    @app.get("/api/bills")
+    @api_role("owner", "mechanic")
+    def bills_list():
+        status = request.args.get("status")
+        if status not in (None, *bills.STATUSES):
+            raise ValidationError("Status must be one of: " + ", ".join(bills.STATUSES))
+        limit, offset = page_args(default=10)
+        return listing(bills.list_bills(db(), current_user(), status, limit, offset),
+                       bills.count_bills(db(), current_user(), status))
+
+    def own_bill(bill_id):
+        bill = bills.get_bill(db(), bill_id)
+        if not bills.can_see(current_user(), bill):
+            raise PermissionDenied("This bill is not yours")
+        return bill
+
+    @app.get("/api/bills/<int:bill_id>")
+    @api_role("owner", "mechanic")
+    def bill_get(bill_id):
+        return jsonify(bills.present(db(), own_bill(bill_id)))
+
+    @app.post("/api/bills/<int:bill_id>/qr")
+    @api_role("owner", "mechanic")
+    def bill_new_qr(bill_id):
+        """A fresh QR code (the old one stops working). Needed after a decline or when the code ran out of time."""
+        token, expires = bills.issue_code(db(), own_bill(bill_id), current_user())
+        return jsonify({"qr_url": f"{public_base()}/bill/{token}", "expires_at": expires}), 201
+
+    @app.get("/api/bills/<int:bill_id>/qr.svg")
+    @api_role("owner", "mechanic")
+    def bill_qr(bill_id):
+        token = bills.qr_token_for(db(), own_bill(bill_id), current_user())
+        return Response(qr.qr_svg(f"{public_base()}/bill/{token}"), mimetype="image/svg+xml")
+
+    @app.post("/api/bills/<int:bill_id>/cancel")
+    @api_role("owner", "mechanic")
+    def bill_cancel(bill_id):
+        return jsonify(bills.cancel_bill(db(), bill_id, current_user()))
+
+    @app.post("/api/bill-demo/<token>/approve")
+    def bill_demo_approve(token):
+        """The practice GCash page calls this. No login: like a real wallet app, the QR code is the only key."""
+        return jsonify(bills.approve(db(), token, payload().get("pin")))
+
     # ---------- API: rentals ----------
     @app.get("/api/rentable-vehicles")
     @api_role("owner", "renter")
@@ -659,7 +741,8 @@ def create_app(config=None):
             raise ValidationError("Method must be gcash or cash")
         channel = str(data.get("channel") or "number").lower()
         if channel == "qr":
-            payment, token = payments.start_qr(db(), rental, user, amount)
+            starter = payments.start_collect if user["role"] == "owner" else payments.start_qr  # owner: QR at the counter
+            payment, token = starter(db(), rental, user, amount)
             return jsonify({**payment, "qr_url": f"{public_base()}/gcash/{token}"}), 201
         if channel != "number":
             raise ValidationError("Channel must be qr or number")
@@ -675,10 +758,12 @@ def create_app(config=None):
         return jsonify(payments.present(payment))
 
     @app.get("/api/payments/<int:payment_id>/qr.svg")
-    @api_role("renter")
+    @api_role("owner", "renter")
     def payment_qr(payment_id):
+        user = current_user()
         payment = payments.get_payment(db(), payment_id)
-        if payment["renter_id"] != current_user()["id"] or payment["channel"] != "qr":
+        mine = payment["user_id"] == user["id"]  # the renter who started it, or the owner who is collecting
+        if not mine or payment["channel"] != "qr":
             raise PermissionDenied("This payment is not yours")
         if payment["status"] != "pending":
             raise ValidationError("This payment is not waiting for a scan any more")

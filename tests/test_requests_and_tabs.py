@@ -158,8 +158,8 @@ class TestPageLayoutPerRole(RoleCase):
 
     def test_maintenance_tabs_follow_the_role(self):
         self.assertEqual(self.tabs(self.html("driver01", "/maintenance")), ["due", "requests", "report"])
-        self.assertEqual(self.tabs(self.html("mechanic01", "/maintenance")), ["due", "requests", "log", "schedules", "history"])
-        self.assertEqual(self.tabs(self.html("owner01", "/maintenance")), ["due", "requests", "log", "schedules", "history"])
+        self.assertEqual(self.tabs(self.html("mechanic01", "/maintenance")), ["due", "requests", "log", "schedules", "history", "bills"])
+        self.assertEqual(self.tabs(self.html("owner01", "/maintenance")), ["due", "requests", "log", "schedules", "history", "bills"])
 
     def test_driver_page_has_no_staff_forms(self):
         html = self.html("driver01", "/maintenance")
@@ -171,7 +171,7 @@ class TestPageLayoutPerRole(RoleCase):
     def test_only_the_first_tab_is_open_on_load(self):
         html = self.html("owner01", "/maintenance")
         self.assertEqual(html.count('data-panel="due" role="tabpanel">'), 1)
-        self.assertEqual(html.count('role="tabpanel" hidden'), 4)
+        self.assertEqual(html.count('role="tabpanel" hidden'), 5)
 
     def test_dashboard_is_designed_for_each_role(self):
         mech = self.html("mechanic01", "/")

@@ -233,9 +233,9 @@ function wireForm(form, {onSaved, toBody, afterEdit}) {
       const editId = form.dataset.editId;
       let body = Object.fromEntries(new FormData(form));
       if (toBody) body = toBody(body);
-      await api(editId ? `${form.dataset.endpoint}/${editId}` : form.dataset.endpoint, {method: editId ? "PUT" : "POST", body});
+      const saved = await api(editId ? `${form.dataset.endpoint}/${editId}` : form.dataset.endpoint, {method: editId ? "PUT" : "POST", body});
       say(card, editId ? "Saved changes." : "Saved.", "ok");
-      reset(); await onSaved();
+      reset(); await onSaved(saved);
     } catch (e) { say(card, e.message); }
     finally { btn.disabled = false; }
   });
@@ -479,6 +479,54 @@ async function loadRecords() {
     catch (e) { say($("#records-table").parentElement, e.message); }
   });
 }
+
+// ---------- bills: a mechanic bills the owner, the owner pays by QR ----------
+let billPager = null, billStop = null, billPoll = null;
+function closeBillQr() {
+  if (billStop) billStop(); clearInterval(billPoll); billStop = billPoll = null;
+  $("#bill-qr-card").hidden = true;
+}
+async function showBillQr(b, qrUrl) {
+  closeBillQr();
+  const msgBox = $("#bill-msg").parentElement;
+  try {
+    const url = qrUrl || (await api(`/api/bills/${b.id}/qr`, {method: "POST"})).qr_url;
+    const fresh = await api(`/api/bills/${b.id}`);
+    $("#bill-qr-amount").textContent = peso(b.amount); $("#bill-qr-for").textContent = `${b.plate}: ${b.description}`;
+    $("#bill-qr-img").src = `/api/bills/${b.id}/qr.svg?t=${Date.now()}`; $("#bill-qr-open").href = url;
+    $("#bill-qr-status").textContent = "Waiting for the payment…"; $("#bill-qr-card").hidden = false; say(msgBox, "");
+    $("#bill-qr-card").scrollIntoView({behavior: "smooth", block: "center"});
+    billStop = countdown($("#bill-countdown"), fresh.expires_at, () => { closeBillQr(); say(msgBox, "The QR code ran out of time. Press New QR on the bill."); loadBills(); });
+    billPoll = setInterval(async () => {
+      try {
+        const now = await api(`/api/bills/${b.id}`);
+        if (now.status === "paid") { closeBillQr(); toast(`Bill paid. Reference ${now.reference}. It is now in the service history.`); await Promise.all([loadBills(), loadRecords()]); }
+        else if (now.status === "cancelled") { closeBillQr(); await loadBills(); }
+        else if (!now.qr_active) { closeBillQr(); say(msgBox, "That QR code is no longer valid (declined or replaced). Press New QR on the bill."); await loadBills(); }
+      } catch (e) { /* keep waiting */ }
+    }, 2000);
+  } catch (e) { say(msgBox, e.message); }
+}
+async function loadBills() {
+  const status = $("#bill-filter").value;
+  const {items, total} = await apiList(`/api/bills?limit=${billPager.size}&offset=${billPager.offset}` + (status ? `&status=${status}` : ""));
+  $("#count-bills").textContent = items.filter(b => b.status === "pending").length || "";
+  table($("#bills-table"), items, [
+    {label: "Date", get: b => b.service_date}, {label: "Vehicle", get: b => b.plate}, {label: "Service", wrap: true, get: b => b.description},
+    ...(role === "owner" ? [{label: "Mechanic", get: b => b.mechanic_name || "—"}] : []),
+    {label: "Amount", get: b => peso(b.amount)},
+    {label: "Status", html: b => badge(b.status === "pending" ? "waiting" : b.status) + (b.reference ? `<span class="sub">${esc(b.reference)}</span>` : "")},
+  ], b => b.status !== "pending" ? "" : `<button class="small ghost" data-showqr="${b.id}">${b.qr_active ? "Show QR" : "New QR"}</button><button class="small ghost" data-cancelbill="${b.id}">Cancel</button>`,
+  "No bills yet.");
+  billPager.set(total);
+  const byId = Object.fromEntries(items.map(b => [b.id, b]));
+  $$("#bills-table [data-showqr]").forEach(btn => btn.onclick = () => { const b = byId[btn.dataset.showqr]; showBillQr(b, null); });
+  $$("#bills-table [data-cancelbill]").forEach(btn => btn.onclick = async () => {
+    if (!confirm("Cancel this bill? Its QR code stops working.")) return;
+    try { await api(`/api/bills/${btn.dataset.cancelbill}/cancel`, {method: "POST"}); closeBillQr(); await loadBills(); }
+    catch (e) { say($("#bill-msg").parentElement, e.message); }
+  });
+}
 async function setupMaintenance() {
   alertPager = pager($("#alerts-pager"), 10, loadAlerts);
   requestPager = pager($("#requests-pager"), 10, loadRequests);
@@ -511,6 +559,17 @@ async function setupMaintenance() {
     wireForm(recordForm, {toBody, onSaved: async () => { setToday(recordForm, "service_date"); showTab("history"); await Promise.all([loadRecords(), loadAlerts()]); }});
     wireForm($("#task-form"), {toBody, onSaved: async () => { await Promise.all([loadTasks(), loadAlerts()]); }});
     jobs.push(loadTasks(), loadRecords());
+    billPager = pager($("#bills-pager"), 10, loadBills);
+    $("#bill-filter").onchange = () => { billPager.reset(); loadBills(); };
+    $("#bill-qr-close").onclick = closeBillQr;
+    if (role === "mechanic") {
+      const billForm = $("#bill-form"); setToday(billForm, "service_date");
+      wireForm(billForm, {toBody, onSaved: async (made) => {
+        setToday(billForm, "service_date"); billForm.elements.description.value = ""; billForm.elements.cost.value = "";
+        await loadBills(); await showBillQr(made, made.qr_url);
+      }});
+    }
+    jobs.push(loadBills());
   }
   await Promise.all(jobs);
 }
@@ -521,10 +580,11 @@ const rentalColumns = (withCustomer) => [
   {label: "Vehicle", get: r => r.plate},
   {label: "Dates", html: r => `${esc(r.start_date)} to ${esc(r.end_date)}<span class="sub">${r.days} day${r.days === 1 ? "" : "s"}</span>`},
   {label: "Total", get: r => peso(r.total_price)}, {label: "Status", html: r => badge(r.status)},
-  {label: "Payment", html: r => !(["confirmed", "completed"].includes(r.status) || r.payment_status !== "unpaid") ? "—"
-    : badge(r.payment_status) + (r.payment_status === "partial" ? `<span class="sub">${pesoWhole(r.paid_amount)} of ${pesoWhole(r.total_price)}</span>` : "")},
+  {label: "Payment", html: r => r.payment_status === "unpaid" && !["confirmed", "completed"].includes(r.status) ? "—"
+    : badge(r.payment_status) + (r.payment_status === "partial" ? `<span class="sub">${pesoWhole(r.paid_amount)} of ${pesoWhole(r.total_price)}</span>` : "")
+      + (r.status === "pending" && r.paid_amount > 0 ? '<span class="sub">held until you answer</span>' : "")},
 ];
-const canPay = r => ["confirmed", "completed"].includes(r.status) && ["unpaid", "partial"].includes(r.payment_status);
+const canPay = r => ["pending", "confirmed", "completed"].includes(r.status) && ["unpaid", "partial"].includes(r.payment_status);
 const receiptLink = r => r.payment_id ? `<a class="button small ghost" href="/receipt/${r.payment_id}">Receipt</a>` : "";
 let rentalPager = null;
 async function changeRental(id, status, reload) {
@@ -537,7 +597,8 @@ async function loadRentals() {
   const moves = {pending: [["confirmed", "Confirm"], ["rejected", "Reject"]], confirmed: [["completed", "Mark returned"], ["cancelled", "Cancel"]]};
   table($("#rental-table"), items, rentalColumns(true),
     r => [...(moves[r.status] || []).map(([to, label]) => `<button class="small ghost" data-move="${to}" data-id="${r.id}">${label}</button>`),
-          canPay(r) ? `<button class="small ghost" data-cash="${r.id}" data-balance="${r.balance}">Record cash</button>` : "", receiptLink(r)].join(" "));
+          canPay(r) ? `<button class="small ghost" data-qr="${r.id}" data-balance="${r.balance}" data-customer="${esc(r.customer_name)}">Collect by QR</button><button class="small ghost" data-cash="${r.id}" data-balance="${r.balance}">Record cash</button>` : "", receiptLink(r)].join(" "));
+  $$("#rental-table [data-qr]").forEach(b => b.onclick = () => collectByQr(b.dataset.qr, b.dataset.balance, b.dataset.customer));
   rentalPager.set(total);
   $$("#rental-table [data-move]").forEach(b => b.onclick = () => changeRental(b.dataset.id, b.dataset.move, loadRentals));
   $$("#rental-table [data-cash]").forEach(b => b.onclick = async () => {
@@ -547,6 +608,36 @@ async function loadRentals() {
     catch (e) { say($("#rental-msg").parentElement, e.message); }
   });
 }
+
+
+// owner: show a QR at the counter and let the customer pay it with their phone
+let collectStop = null, collectPoll = null;
+function closeCollect() {
+  if (collectStop) collectStop(); clearInterval(collectPoll); collectStop = collectPoll = null;
+  $("#collect-card").hidden = true;
+}
+async function collectByQr(rentalId, balance, customer) {
+  const entered = prompt(`How much will ${customer} pay now? The balance is ${pesoWhole(balance)}. Leave it as is for the whole balance.`, balance);
+  if (entered === null) return;
+  const msgBox = $("#rental-msg").parentElement;
+  try {
+    closeCollect();
+    const payment = await api(`/api/rentals/${rentalId}/payments`, {method: "POST", body: {method: "gcash", channel: "qr", amount: entered}});
+    $("#collect-amount").textContent = peso(payment.amount); $("#collect-who").textContent = `For ${customer}. They scan this with their phone.`;
+    $("#collect-img").src = `/api/payments/${payment.id}/qr.svg?t=${Date.now()}`; $("#collect-open").href = payment.qr_url;
+    $("#collect-status").textContent = "Waiting for the customer to pay…"; $("#collect-card").hidden = false; say(msgBox, "");
+    $("#collect-card").scrollIntoView({behavior: "smooth", block: "center"});
+    collectStop = countdown($("#collect-countdown"), payment.expires_at, () => { closeCollect(); say(msgBox, "The QR code ran out of time. Press Collect by QR to make a new one."); });
+    collectPoll = setInterval(async () => {
+      try {
+        const now = await api(`/api/payments/${payment.id}`);
+        if (now.status === "paid") { closeCollect(); toast(`Paid ${peso(now.amount)}. Reference ${now.reference}.`); await loadRentals(); }
+        else if (now.status === "failed") { closeCollect(); say(msgBox, "The payment did not go through. It was declined or the code ended. Press Collect by QR to try again."); }
+      } catch (e) { /* keep waiting */ }
+    }, 2000);
+  } catch (e) { say(msgBox, e.message); }
+}
+$("#collect-close")?.addEventListener("click", closeCollect);
 
 // ---------- rentals: renter ----------
 let rentablePager = null, myRentalPager = null;
@@ -567,8 +658,9 @@ async function loadRentable() {
     form.scrollIntoView({behavior: "smooth", block: "center"});
   });
 }
-const bookingNote = r => r.status === "pending" ? "Waiting for the owner to confirm. You can pay after that."
-  : r.status === "rejected" ? "The owner could not accept this booking."
+const bookingNote = r => r.status === "pending" ? (r.paid_amount > 0 ? "Waiting for the owner. Your payment is held and goes back to you if the owner declines."
+    : "Waiting for the owner to answer. You can already pay: the money is held and returned if declined.")
+  : r.status === "rejected" ? (r.payment_status === "refunded" ? "The owner could not accept this booking. Your payment was refunded." : "The owner could not accept this booking.")
   : r.status === "cancelled" ? (r.payment_status === "refunded" ? "Cancelled. Your payments were refunded." : "Cancelled.")
   : r.payment_status === "paid" ? "Fully paid." : r.payment_status === "partial" ? `You still owe ${peso(r.balance)}.` : "Confirmed. Pay now to keep your booking.";
 const bookingCard = r => {
@@ -609,9 +701,9 @@ async function loadPayments() {
 function loadPay() {
   const box = $("#checkout"), rentalId = box.dataset.rental;
   const balance = Number(box.dataset.balance), down = Number(box.dataset.down) || 0;
-  let payment = null, timer = null, amount = 0;
+  let payment = null, timer = null, amount = 0, stopCount = null;
   const show = step => ["amount", "qr", "mobile", "otp", "done"].forEach(n => { $("#step-" + n).hidden = n !== step; });
-  const stop = () => { clearInterval(timer); timer = null; };
+  const stop = () => { clearInterval(timer); timer = null; if (stopCount) { stopCount(); stopCount = null; } };
   const chosenAmount = () => {
     const mode = $('input[name="amount_mode"]:checked').value;
     const value = mode === "down" ? down : mode === "full" ? balance : Number($("#custom-amount").value);
@@ -638,6 +730,7 @@ function loadPay() {
       $("#qr-img").src = `/api/payments/${payment.id}/qr.svg?t=${Date.now()}`;
       $("#qr-open").href = payment.qr_url;
       say(box, ""); show("qr"); stop();
+      stopCount = countdown($("#qr-countdown"), payment.expires_at, () => { stop(); say(box, "The QR code ran out of time. Choose an amount and try again."); show("amount"); });
       timer = setInterval(async () => {
         try {
           const now = await api(`/api/payments/${payment.id}`);
@@ -671,18 +764,45 @@ function loadPay() {
   $("#change-number").onclick = () => { say(box, ""); show("mobile"); };
 }
 
-// practice GCash screen that the QR opens on the phone
+// mm:ss until a QR code ends. Calls onEnd once at zero. Returns a stop function.
+function countdown(el, expiresAt, onEnd) {
+  if (!el || !expiresAt) return () => {};
+  const end = new Date(expiresAt).getTime();
+  let timer = null, ended = false;
+  const tick = () => {
+    const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+    el.textContent = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+    el.classList.toggle("urgent", left <= 60);
+    if (left === 0 && !ended) { ended = true; clearInterval(timer); if (onEnd) setTimeout(onEnd, 0); }
+  };
+  tick(); timer = setInterval(tick, 1000);
+  return () => clearInterval(timer);
+}
+
+// practice GCash screen that a QR opens on the phone: review, then PIN, then a success screen
 function loadGcash() {
   const box = $("#gcash"), form = $("#gcash-form");
   if (!form) return;
+  const money = n => peso(n);
+  const dead = why => {
+    stopCount();
+    ["#wallet-review", "#gcash-form-box"].forEach(sel => { const el = $(sel); if (el) el.hidden = true; });
+    $("#gcash-dead-why").textContent = why; $("#gcash-dead").hidden = false; say(box, "");
+  };
+  const stopCount = countdown($("#wallet-countdown"), box.dataset.expires, () => dead("The code ran out of time. Go back and ask for a new QR code."));
+  $("#wallet-continue").onclick = () => { $("#wallet-review").hidden = true; $("#gcash-form-box").hidden = false; form.elements.pin.focus(); };
   form.addEventListener("submit", async ev => {
     ev.preventDefault();
     try {
-      await api(`/api/gcash-demo/${box.dataset.token}/approve`, {method: "POST", body: {pin: form.elements.pin.value}});
-      say(box, ""); $("#gcash-form-box").hidden = true; $("#gcash-done").hidden = false;
+      const done = await api(box.dataset.approve, {method: "POST", body: {pin: form.elements.pin.value}});
+      stopCount(); say(box, "");
+      $("#wallet-ref").textContent = done.reference;
+      if (done.wallet) $("#wallet-after").textContent = money(done.wallet.after);
+      $("#gcash-form-box").hidden = true; $("#gcash-done").hidden = false;
     } catch (e) {
-      say(box, e.message); form.elements.pin.value = "";
-      if (/declined|expired|already|changed/.test(e.message)) form.querySelector("button").disabled = true;
+      form.elements.pin.value = "";
+      // 410, a declined PIN or an old code: this code cannot be used again, so say so plainly
+      if (/no longer valid|expired|declined|already/.test(e.message)) dead(e.message); else say(box, e.message);
     }
   });
 }
@@ -871,7 +991,7 @@ async function loadPipeline() {
       wireQuote($("#book-form"), $("#quote-box"));
       wireForm($("#book-form"), {onSaved: async () => {
         $("#book-card").hidden = true; $("#quote-box").textContent = "";
-        showTab("bookings"); say($("#rental-msg").parentElement, "Request sent. You can pay once the owner confirms it.", "ok");
+        showTab("bookings"); say($("#rental-msg").parentElement, "Request sent. You can pay now: the money is held until the owner answers.", "ok");
         await loadMyRentals();
       }});
       $("#book-cancel").onclick = () => { $("#book-card").hidden = true; };

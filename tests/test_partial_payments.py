@@ -163,8 +163,9 @@ class TestQrPayment(PartCase):
         self.assertEqual(declined.status_code, 409)
         self.assertIn("not enough balance", declined.get_json()["error"])
         self.assertEqual(self.row(rental)["payment_status"], "unpaid")
-        self.assertEqual(phone.get(f"/gcash/{token}").status_code, 200)  # page explains it cannot be completed
-        self.assertIn("cannot be completed", phone.get(f"/gcash/{token}").get_data(as_text=True))
+        page = phone.get(f"/gcash/{token}")  # the code is kept, so the page can say it is no longer valid (not "not found")
+        self.assertEqual(page.status_code, 410)
+        self.assertIn("no longer valid", page.get_data(as_text=True))
         again = self.start_qr(rental, amount=round(rental["total_price"] * 0.3, 2)).get_json()
         self.app.test_client().post(f"/api/gcash-demo/{self.token_of(again['qr_url'])}/approve", json={"pin": "1111"})
         self.assertEqual(self.row(rental)["payment_status"], "partial")
@@ -184,7 +185,9 @@ class TestQrPayment(PartCase):
         conn.commit()
         conn.close()
         phone = self.app.test_client()
-        self.assertIn("cannot be completed", phone.get(f"/gcash/{self.token_of(body['qr_url'])}").get_data(as_text=True))
+        page = phone.get(f"/gcash/{self.token_of(body['qr_url'])}")
+        self.assertEqual(page.status_code, 410)  # it existed but is no longer good: not a 404
+        self.assertIn("no longer valid", page.get_data(as_text=True))
         res = phone.post(f"/api/gcash-demo/{self.token_of(body['qr_url'])}/approve", json={"pin": "1234"})
         self.assertEqual(res.status_code, 409)
         self.assertIn("expired", res.get_json()["error"])
@@ -211,7 +214,7 @@ class TestQrPayment(PartCase):
 
     def test_only_the_booking_renter_can_start_and_unknown_codes_are_404(self):
         rental = self.confirmed_booking()
-        for user in ("renter02", "owner01", "driver01"):
+        for user in ("renter02", "driver01"):  # the owner may collect at the counter: see test_bills_and_wallet
             self.assertEqual(self.start_qr(rental, user=user).status_code, 403, user)
         phone = self.app.test_client()
         self.assertEqual(phone.get("/gcash/not-a-real-code").status_code, 404)

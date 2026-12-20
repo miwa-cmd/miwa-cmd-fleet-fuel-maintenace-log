@@ -142,7 +142,9 @@ def change_status(conn, rental_id, new_status, user, today):
     if new_status == "completed" and rental["start_date"] > today.isoformat():
         raise ValidationError("This rental has not started yet")
     conn.execute("UPDATE rentals SET status = ? WHERE id = ?", (new_status, rental_id))
-    if new_status == "cancelled":  # money already paid goes back (demo: just marked refunded)
+    if new_status in ("cancelled", "rejected"):  # a QR still waiting for a scan is no longer good
+        conn.execute("UPDATE payments SET status = 'failed' WHERE rental_id = ? AND status = 'pending'", (rental_id,))
+    if new_status in ("cancelled", "rejected"):  # money already paid or held goes back (demo: just marked refunded)
         conn.execute("UPDATE payments SET status = 'refunded' WHERE rental_id = ? AND status = 'paid'", (rental_id,))
     conn.commit()
     return get_rental(conn, rental_id)

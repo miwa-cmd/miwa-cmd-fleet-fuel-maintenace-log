@@ -1,30 +1,48 @@
 {% extends "base.html" %}
 {% block heading %}{% endblock %}
 {% block content %}
-<section class="card checkout wallet" id="gcash" data-token="{{ token }}">
+{% set peso = '₱{:,.2f}' %}
+<section class="card checkout wallet" id="gcash" data-token="{{ token }}" data-approve="{{ view.approve_url }}"
+         data-expires="{{ view.expires_at or '' }}" data-amount="{{ view.amount }}" data-wallet-before="{{ view.wallet.before }}"
+         data-wallet-after="{{ view.wallet.after }}">
   <p class="demo-banner" role="note"><b>Practice screen.</b> This is not the real GCash app and no real money moves.</p>
   <h1>GCash demo</h1>
-  {% if payment.status == 'paid' %}
+  {% if view.problem == 'paid' %}
   <h2>Paid</h2>
-  <p>Reference <b>{{ payment.reference }}</b>. You can go back to the computer.</p>
-  {% elif payment.status != 'pending' or expired %}
-  <p class="notice">This payment cannot be completed ({{ 'the code expired' if expired else 'it is ' ~ payment.status }}). Go back to the checkout and start again.</p>
+  <p>Reference <b>{{ view.reference }}</b>. You can go back to the other screen.</p>
+  {% elif view.problem %}
+  <h2>This code is no longer valid</h2>
+  <p class="notice">{{ 'The code ran out of time.' if view.problem == 'expired' else 'It was already used, replaced by a newer code, or the payment was cancelled or declined.' }}
+     Go back and ask for a new QR code.</p>
   {% else %}
-  <dl class="pay-summary">
-    <div><dt>Pay to</dt><dd>Fleet Log (demo)</dd></div>
-    <div><dt>For</dt><dd>{{ payment.plate }}, {{ payment.start_date }} to {{ payment.end_date }}</dd></div>
-    <div><dt>Amount</dt><dd class="amount">₱{{ '{:,.2f}'.format(payment.amount) }}</dd></div>
-  </dl>
-  <div id="gcash-form-box">
+  <div class="wallet-balance"><span>Your GCash balance</span><b>{{ peso.format(view.wallet.before) }}</b></div>
+  <div id="wallet-review">
+    <dl class="pay-summary">
+      {% for label, value in view.rows %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+      <div><dt>Amount</dt><dd class="amount">{{ peso.format(view.amount) }}</dd></div>
+      <div><dt>Code ends in</dt><dd><b id="wallet-countdown" aria-live="off">--:--</b></dd></div>
+    </dl>
+    <button type="button" id="wallet-continue">Continue to PIN</button>
+  </div>
+  <div id="gcash-form-box" hidden>
     <form id="gcash-form" class="row" style="grid-template-columns:1fr">
       <label>Your 4 digit PIN <input name="pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required></label>
-      <button type="submit">Pay ₱{{ '{:,.2f}'.format(payment.amount) }}</button>
+      <button type="submit">Pay {{ peso.format(view.amount) }}</button>
     </form>
     <p class="muted">Any 4 digits work. PIN <code>0000</code> pretends there is not enough balance.</p>
   </div>
   <div id="gcash-done" hidden>
-    <h2>Payment sent</h2>
-    <p>You can go back to the computer. It updates by itself.</p>
+    <h2>Payment successful</h2>
+    <dl class="pay-summary">
+      <div><dt>Reference</dt><dd><b id="wallet-ref"></b></dd></div>
+      <div><dt>Amount paid</dt><dd class="amount">{{ peso.format(view.amount) }}</dd></div>
+      <div><dt>Balance now</dt><dd id="wallet-after">{{ peso.format(view.wallet.after) }}</dd></div>
+    </dl>
+    <p>You can go back to the other screen. It updates by itself.</p>
+  </div>
+  <div id="gcash-dead" hidden>
+    <h2>This code is no longer valid</h2>
+    <p class="notice" id="gcash-dead-why">Go back and ask for a new QR code.</p>
   </div>
   {% endif %}
   <div class="msg" role="alert"></div>

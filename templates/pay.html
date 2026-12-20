@@ -3,6 +3,7 @@
 <section class="card checkout" id="checkout" data-rental="{{ rental.id }}" data-balance="{{ plan.balance }}"
          data-down="{{ plan.down_payment if plan.down_payment and plan.down_payment < plan.balance else '' }}" data-minpart="{{ plan.min_part }}">
   <p class="demo-banner" role="note"><b>Demo only.</b> This is a practice checkout. No real GCash account is used and no money moves.</p>
+  {% if rental.status == 'pending' %}<p class="notice" role="note">The owner has not answered this booking yet. You can pay now. Your money is held and goes back to you if the owner declines or you cancel.</p>{% endif %}
   <dl class="pay-summary">
     <div><dt>Vehicle</dt><dd>{{ rental.plate }}, {{ rental.make_model }}</dd></div>
     <div><dt>Dates</dt><dd>{{ rental.start_date }} to {{ rental.end_date }} ({{ rental.days }} day{{ '' if rental.days == 1 else 's' }})</dd></div>
@@ -38,6 +39,7 @@
     <p class="muted">Phone cannot open this computer's address? Use the button below to open the same practice page here, as if you had scanned it.</p>
     <p><a class="button ghost" id="qr-open" target="_blank" rel="noopener" href="#">Open the practice GCash page</a>
        <button type="button" class="ghost" id="qr-cancel">Choose another way</button></p>
+    <p>Code ends in <b id="qr-countdown">--:--</b></p>
     <p class="waiting" role="status">Waiting for the payment…</p>
   </div>
 

@@ -107,6 +107,30 @@ CREATE TABLE IF NOT EXISTS payments (
     paid_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_payments_rental ON payments (rental_id);
+CREATE TABLE IF NOT EXISTS bills (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    mechanic_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    task_id INTEGER REFERENCES maintenance_tasks(id) ON DELETE SET NULL,
+    category TEXT NOT NULL,
+    description TEXT NOT NULL,
+    service_date TEXT NOT NULL,
+    odometer_km INTEGER NOT NULL,
+    amount REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'cancelled')),
+    reference TEXT,
+    record_id INTEGER REFERENCES maintenance_records(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    paid_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_bills_vehicle ON bills (vehicle_id, status);
+CREATE TABLE IF NOT EXISTS bill_codes (
+    token TEXT PRIMARY KEY,
+    bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+    state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'used', 'void')),
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_bill_codes_bill ON bill_codes (bill_id);
 CREATE TABLE IF NOT EXISTS pipeline_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id TEXT NOT NULL,

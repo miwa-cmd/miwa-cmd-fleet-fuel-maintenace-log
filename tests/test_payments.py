@@ -90,9 +90,9 @@ class TestGcashDemo(PayCase):
         for bad in ("12345", "", "0817 123 4567", "abc"):
             self.assertEqual(self.start(rental, mobile=bad).status_code, 400, bad)
 
-    def test_must_be_confirmed_first(self):
+    def test_a_pending_booking_can_be_paid_but_a_closed_one_cannot(self):
         pending = self.book(self.vehicle()).get_json()
-        self.assertEqual(self.start(pending).status_code, 409)
+        self.assertEqual(self.start(pending).status_code, 201)  # money is held until the owner answers
         self.move(pending["id"], "rejected")
         self.assertEqual(self.start(pending).status_code, 409)
 
@@ -204,8 +204,11 @@ class TestPaymentPages(PayCase):
         self.as_user("driver01")
         self.assertEqual(self.client.get(f"/receipt/{payment['id']}").status_code, 403)
 
-    def test_unconfirmed_booking_has_no_checkout_and_failed_payments_have_no_receipt(self):
+    def test_closed_booking_has_no_checkout_and_failed_payments_have_no_receipt(self):
         pending = self.book(self.vehicle()).get_json()
+        self.as_user("renter01")
+        self.assertEqual(self.client.get(f"/pay/{pending['id']}").status_code, 200)  # pending: pay now, money is held
+        self.move(pending["id"], "rejected")
         self.as_user("renter01")
         self.assertEqual(self.client.get(f"/pay/{pending['id']}").status_code, 409)
         rental = self.confirmed_booking(user="renter02", start="2027-09-01", end="2027-09-01")

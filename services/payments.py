@@ -4,8 +4,12 @@ Paying in parts: the first payment must be at least a 30% down payment (or the f
 from 100 pesos up works, or whatever is left. The owner can record any cash amount. The balance is the booking's total
 minus everything paid, and a payment can never be more than the balance.
 
+A renter can pay as soon as they book. Money paid on a pending booking is held: it counts as collected only after the
+owner confirms, and it goes back (refunded) if the owner rejects it or the renter cancels.
+
 Two ways to pay with GCash (both simulated):
   QR     a QR code opens a practice GCash page on the phone. The renter types any 4 digit PIN to approve.
+  QR too, the other way round: the owner shows a QR at the counter and the customer pays it (start_collect).
   number the renter gives a mobile number, the server makes a 6 digit code (real GCash would SMS it, the demo shows it
          on screen) and the renter types it back.
 For either way, a number or PIN ending in 0000 pretends the wallet has too little balance, to show a failed payment.
@@ -22,7 +26,7 @@ from services import rentals
 
 MAX_OTP_ATTEMPTS = 3
 DECLINED_SUFFIX = "0000"
-PAYABLE_RENTAL_STATUSES = ("confirmed", "completed")
+PAYABLE_RENTAL_STATUSES = ("pending", "confirmed", "completed")  # pending: the money is held until the owner answers
 MIN_DOWNPAYMENT_RATE = 0.30
 MIN_PART = 100.0
 QR_MINUTES = 15
@@ -47,8 +51,20 @@ def _peso(amount):
 def present(row):
     """A payment as the API shows it: never the code hash or QR token, and only the last 4 digits of the number."""
     item = {k: v for k, v in dict(row).items() if k not in ("otp_hash", "mobile_last4", "attempts", "qr_token")}
+    if row["channel"] == "qr" and row["status"] == "pending":
+        item["expires_at"] = (datetime.fromisoformat(row["created_at"]) + timedelta(minutes=QR_MINUTES)).isoformat()
     item["mobile_masked"] = f"\u2022\u2022\u2022\u2022 \u2022\u2022\u2022 {row['mobile_last4']}" if row["mobile_last4"] else None
     return item
+
+
+def demo_wallet(token, amount):
+    """The pretend GCash balance on the phone that scans a code. Always enough for the amount, never real money.
+
+    It is worked out from the code itself, so the page and the result of the payment show the same numbers.
+    """
+    extra = int(hashlib.sha256(token.encode()).hexdigest()[:6], 16) % 4500
+    before = round(float(amount) + 500 + extra, 2)
+    return {"before": before, "after": round(before - float(amount), 2)}
 
 
 def get_payment(conn, payment_id):
@@ -81,7 +97,7 @@ def plan(conn, rental):
 
 def _check_payable(conn, rental):
     if rental["status"] not in PAYABLE_RENTAL_STATUSES:
-        raise ConflictError("Payment opens after the owner confirms the booking")
+        raise ConflictError("This booking is closed, so it cannot be paid")
     if plan(conn, rental)["balance"] <= 0.005:
         raise ConflictError("This booking is already fully paid")
 
@@ -134,6 +150,20 @@ def start_qr(conn, rental, user, amount=None):
     return present(get_payment(conn, cur.lastrowid)), token
 
 
+def start_collect(conn, rental, user, amount=None):
+    """The owner shows a QR at the counter and the customer pays it with their phone. Any amount up to the balance."""
+    if user["role"] != "owner":
+        raise PermissionDenied("Only the owner collects payments at the counter")
+    charge = check_amount(conn, rental, amount, owner=True)
+    _void_pending(conn, rental["id"])
+    token = secrets.token_urlsafe(16)
+    cur = conn.execute(
+        "INSERT INTO payments (rental_id, user_id, method, amount, status, channel, qr_token, created_at) "
+        "VALUES (?, ?, 'gcash', ?, 'pending', 'qr', ?, ?)", (rental["id"], user["id"], charge, token, _now()))
+    conn.commit()
+    return present(get_payment(conn, cur.lastrowid)), token
+
+
 def qr_expired(payment):
     created = datetime.fromisoformat(payment["created_at"])
     return datetime.now(timezone.utc) - created > timedelta(minutes=QR_MINUTES)
@@ -165,7 +195,7 @@ def approve_qr(conn, token, pin):
     conn.execute("UPDATE payments SET status = 'paid', reference = ?, paid_at = ? WHERE id = ?",
                  ("DEMO-" + secrets.token_hex(4).upper(), _now(), payment["id"]))
     conn.commit()
-    return present(get_payment(conn, payment["id"]))
+    return {**present(get_payment(conn, payment["id"])), "wallet": demo_wallet(token, payment["amount"])}
 
 
 # ---------- GCash demo, way 2: mobile number and a code ----------
@@ -252,10 +282,15 @@ def count_payments(conn, renter_id=None, status=None):
 
 
 def summary(conn):
+    held = conn.execute(
+        "SELECT COALESCE(SUM(p.amount), 0) FROM payments p JOIN rentals r ON r.id = p.rental_id "
+        "WHERE p.status = 'paid' AND r.status = 'pending'").fetchone()[0]
     row = conn.execute(
         "SELECT COALESCE(SUM(CASE WHEN status = 'paid' THEN amount END), 0) AS collected, "
         "COALESCE(SUM(CASE WHEN status = 'refunded' THEN amount END), 0) AS refunded, "
         "COALESCE(SUM(CASE WHEN status = 'paid' AND method = 'gcash' THEN amount END), 0) AS gcash, "
         "COALESCE(SUM(CASE WHEN status = 'paid' AND method = 'cash' THEN amount END), 0) AS cash, "
         "COUNT(CASE WHEN status = 'paid' THEN 1 END) AS payments FROM payments").fetchone()
-    return {k: round(row[k], 2) if k != "payments" else row[k] for k in row.keys()}
+    result = {k: round(row[k], 2) if k != "payments" else row[k] for k in row.keys()}
+    result["held"] = round(held, 2)  # paid on a booking the owner has not answered yet: still returnable
+    return result

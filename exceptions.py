@@ -29,6 +29,12 @@ class NotFoundError(FleetError):
     status = 404
 
 
+class GoneError(FleetError):
+    """A code that existed but cannot be used any more (used, expired, replaced). Different from "never existed"."""
+
+    status = 410
+
+
 class DuplicateError(FleetError):
     status = 409
 
