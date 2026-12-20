@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card receipt">
+  <p class="demo-banner" role="note"><b>Demo receipt.</b> Practice data only. It is not proof of a real payment.</p>
+  <dl class="pay-summary">
+    <div><dt>Reference</dt><dd>{{ payment.reference }}</dd></div>
+    <div><dt>Status</dt><dd><span class="badge {{ payment.status }}">{{ payment.status }}</span></dd></div>
+    <div><dt>Paid on</dt><dd>{{ payment.paid_at[:10] if payment.paid_at else '' }}</dd></div>
+    <div><dt>Method</dt><dd>{{ ('GCash QR (demo)' if payment.channel == 'qr' else 'GCash (demo)') if payment.method == 'gcash' else 'Cash' }}{% if payment.mobile_masked %}, {{ payment.mobile_masked }}{% endif %}</dd></div>
+    <div><dt>Customer</dt><dd>{{ payment.customer_name }}</dd></div>
+    <div><dt>Vehicle</dt><dd>{{ payment.plate }}, {{ payment.make_model }}</dd></div>
+    <div><dt>Rental dates</dt><dd>{{ payment.start_date }} to {{ payment.end_date }} ({{ payment.days }} day{{ '' if payment.days == 1 else 's' }})</dd></div>
+    <div><dt>This payment</dt><dd class="amount">₱{{ '{:,.2f}'.format(payment.amount) }}</dd></div>
+    <div><dt>Booking total</dt><dd>₱{{ '{:,.2f}'.format(totals.total) }}</dd></div>
+    <div><dt>Paid so far</dt><dd>₱{{ '{:,.2f}'.format(totals.paid) }}</dd></div>
+    <div><dt>Balance left</dt><dd>{% if totals.balance <= 0.005 %}Fully paid{% else %}₱{{ '{:,.2f}'.format(totals.balance) }}{% endif %}</dd></div>
+  </dl>
+  <p class="no-print"><button type="button" id="print-receipt">Print receipt</button>
+    <a class="button ghost" href="{{ '/payments' if user.role == 'owner' else '/rent' }}">Back</a></p>
+</section>
+{% endblock %}

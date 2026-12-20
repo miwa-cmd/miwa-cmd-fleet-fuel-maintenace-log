@@ -49,15 +49,23 @@ class TestAuth(ApiTestCase):
 
     def test_register_new_user_then_use_session(self):
         res = self.client.post("/api/register", json={"username": "new_user1", "full_name": "New User",
-                                                      "role": "owner", "password": "secret123"})
+                                                      "role": "renter", "password": "secret123"})
         self.assertEqual(res.status_code, 201)
+        self.assertEqual(res.get_json()["role"], "renter")
         self.assertEqual(self.client.get("/api/me").get_json()["username"], "new_user1")
 
+    def test_public_signup_cannot_make_staff_accounts(self):
+        for role in ("owner", "driver", "mechanic"):
+            res = self.client.post("/api/register", json={"username": "sneaky_" + role, "full_name": "Sneaky",
+                                                          "role": role, "password": "secret123"})
+            self.assertEqual(res.status_code, 403, role)
+        self.assertEqual(self.client.get("/api/me").status_code, 401)  # and nobody got logged in
+
     def test_register_validation_and_duplicate(self):
-        bad = self.client.post("/api/register", json={"username": "x", "full_name": "A", "role": "driver", "password": "1"})
+        bad = self.client.post("/api/register", json={"username": "x", "full_name": "A", "role": "renter", "password": "1"})
         self.assertEqual(bad.status_code, 400)
         dup = self.client.post("/api/register", json={"username": "owner01", "full_name": "Dup User",
-                                                      "role": "owner", "password": "secret123"})
+                                                      "role": "renter", "password": "secret123"})
         self.assertEqual(dup.status_code, 409)
 
     def test_logout_returns_204(self):
@@ -106,9 +114,12 @@ class TestVehicles(ApiTestCase):
     def test_list_includes_efficiency_fields(self):
         self.as_user("mechanic01")
         first = self.client.get("/api/vehicles").get_json()[0]
-        for key in ("avg_km_per_liter", "avg_cost_per_km", "rating", "benchmark_kmpl"):
+        for key in ("avg_km_per_liter", "rating", "benchmark_kmpl"):
             self.assertIn(key, first)
         self.assertIsNotNone(first["avg_km_per_liter"])
+        self.assertNotIn("avg_cost_per_km", first)  # a mechanic sees km/L but not fuel money
+        self.as_user("owner01")
+        self.assertIn("avg_cost_per_km", self.client.get("/api/vehicles").get_json()[0])
 
     def test_efficiency_endpoint(self):
         vehicle = self.first_vehicle()
@@ -318,7 +329,8 @@ class TestPipelineAndExternal(ApiTestCase):
         self.assertEqual(self.client.get("/api/health").get_json(), {"status": "ok"})
         self.assertEqual(self.client.get("/login").status_code, 200)
         self.as_user("owner01")
-        for path in ("/", "/vehicles", "/fuel", "/maintenance", "/reports", "/pipeline", "/compare", "/architecture"):
+        for path in ("/", "/vehicles", "/fuel", "/maintenance", "/rentals", "/users", "/labels", "/reports", "/pipeline",
+                     "/compare", "/architecture"):
             self.assertEqual(self.client.get(path).status_code, 200, path)
 
     def test_sql_injection_attempt_is_harmless(self):
@@ -334,7 +346,7 @@ class TestSeedCounts(ApiTestCase):
         conn = connect(self.app.config["DATABASE"])
         try:
             roles = dict(conn.execute("SELECT role, COUNT(*) FROM users GROUP BY role").fetchall())
-            self.assertEqual(roles, {"owner": 3, "driver": 3, "mechanic": 3})
+            self.assertEqual(roles, {"owner": 3, "driver": 3, "mechanic": 3, "renter": 3})
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM vehicles").fetchone()[0], 4)
             hashes = [r[0] for r in conn.execute("SELECT password_hash FROM users")]
             self.assertTrue(all(h != "demo12345" and ":" in h for h in hashes))

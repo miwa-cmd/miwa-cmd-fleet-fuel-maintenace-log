@@ -5,9 +5,11 @@ from datetime import date, timedelta
 CATEGORY_TREE = {
     "Fuel": {},
     "Maintenance": {
-        "Engine": {"Oil": {}, "Filters": {}},
+        "Engine": {"Oil": {}, "Filters": {}, "Battery": {}},
         "Brakes": {},
         "Tires": {},
+        "Repairs": {},
+        "Other": {},
     },
 }
 
@@ -21,6 +23,27 @@ def leaf_categories(tree=CATEGORY_TREE):
         else:
             leaves |= leaf_categories(children)
     return leaves
+
+
+def ordered_leaves(tree=CATEGORY_TREE):
+    """Leaf names in the order they appear in the tree (used to fill dropdowns). Recursive like leaf_categories."""
+    names = []
+    for name, children in tree.items():
+        names.extend(ordered_leaves(children) if children else [name])
+    return names
+
+
+def maintenance_categories():
+    """The categories a mechanic can pick when logging a service (everything under Maintenance)."""
+    return ordered_leaves(CATEGORY_TREE["Maintenance"])
+
+
+def group_of(category, tree=CATEGORY_TREE):
+    """Top-level group of a leaf category: 'Fuel' for Fuel, 'Maintenance' for Oil, Brakes, Tires and so on."""
+    for group, children in tree.items():
+        if category == group or category in leaf_categories(children):
+            return group
+    return None
 
 
 def rollup(name, children, leaf_costs):

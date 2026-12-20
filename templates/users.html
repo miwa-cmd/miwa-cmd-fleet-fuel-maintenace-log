@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="tabs" role="tablist" aria-label="User sections">
+  <button type="button" role="tab" data-tab="accounts" aria-selected="true">Accounts</button>
+  <button type="button" role="tab" data-tab="create" aria-selected="false">Create an account</button>
+</div>
+<section data-panel="accounts" role="tabpanel">
+  <div class="toolbar"><label>Show <select id="role-filter">
+      <option value="">All roles</option><option value="owner">Owners</option><option value="driver">Drivers</option>
+      <option value="mechanic">Mechanics</option><option value="renter">Renters</option></select></label></div>
+  <div class="card table-wrap"><div id="user-table" class="empty">Loading…</div></div>
+  <nav class="pager" id="user-pager" aria-label="User pages" hidden></nav>
+  <div class="msg" id="user-msg" role="alert"></div>
+</section>
+<section data-panel="create" role="tabpanel" hidden>
+  <section class="card">
+    <h2 style="margin-top:0">Create an account</h2>
+    <form id="user-form" class="row" data-endpoint="/api/users">
+      <label>Full name <input name="full_name" required minlength="2" maxlength="60"></label>
+      <label>Username <input name="username" required minlength="3" maxlength="30" pattern="[a-zA-Z0-9_]+"></label>
+      <label>Role <select name="role"><option value="driver">Driver</option><option value="mechanic">Mechanic</option><option value="owner">Owner</option><option value="renter">Renter</option></select></label>
+      <label>Password (8+ characters, letters and numbers) <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+      <button type="submit">Create account</button>
+    </form>
+    <div class="msg" role="alert"></div>
+  </section>
+</section>
+{% endblock %}

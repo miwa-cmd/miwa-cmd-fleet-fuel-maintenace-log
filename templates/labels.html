@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="no-print">
+  <p class="muted">One sticker per vehicle. Scanning it opens the vehicle's page: the plate and rental price for anyone, expenses for signed-in staff.</p>
+  <p><button type="button" id="print-labels">Print labels</button></p>
+</div>
+<div class="label-grid">
+  {% for v in labels %}
+  <figure class="label">
+    <div class="label-qr" role="img" aria-label="QR code for {{ v.plate }}">{{ v.svg|safe }}</div>
+    <figcaption>
+      <b class="plate-text">{{ v.plate }}</b>
+      <span>{{ v.make_model }}</span>
+      <span class="label-url">{{ v.url }}</span>
+      <a class="no-print" href="/api/vehicles/{{ v.id }}/qr.png">Download PNG</a>
+    </figcaption>
+  </figure>
+  {% else %}
+  <p class="empty">No vehicles yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}

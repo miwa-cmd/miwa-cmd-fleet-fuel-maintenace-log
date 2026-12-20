@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card auth">
+  <p>{{ message }}</p>
+  <p><a href="/">{% if user %}Back to your home page{% else %}Log in{% endif %}</a></p>
+</section>
+{% endblock %}

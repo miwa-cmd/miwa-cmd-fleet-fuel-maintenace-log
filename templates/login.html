@@ -1,13 +1,27 @@
 {% extends "base.html" %}
+{% block heading %}{% endblock %}
 {% block content %}
-<section class="card auth">
-  <form id="login-form" class="row" style="grid-template-columns:1fr">
-    <label>Username <input name="username" autocomplete="username" required></label>
-    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-    <div class="msg" role="alert"></div>
-    <button type="submit">Log in</button>
-  </form>
-  <p class="muted">Test accounts: <code>owner01</code>, <code>driver01</code>, <code>mechanic01</code> (password <code>demo12345</code>).</p>
-  <p>No account? <a href="/register">Create one</a>.</p>
-</section>
+<div class="login">
+  <section class="login-pick" aria-labelledby="pick-title">
+    <a class="brand" href="/"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8.2 15.8 15.8 8.2"/></svg>Fleet Log</a>
+    <h1 id="pick-title">Who is logging in?</h1>
+    <div class="roles" role="radiogroup" aria-label="Account type">
+      <button type="button" class="role" role="radio" aria-checked="true" data-role="owner" data-user="owner01"><svg class="ico" aria-hidden="true"><use href="#i-owner"/></svg><b>Owner</b><span>Vehicles, money and bookings</span></button>
+      <button type="button" class="role" role="radio" aria-checked="false" data-role="driver" data-user="driver01"><svg class="ico" aria-hidden="true"><use href="#i-driver"/></svg><b>Driver</b><span>Fuel and problems on your own vehicle</span></button>
+      <button type="button" class="role" role="radio" aria-checked="false" data-role="mechanic" data-user="mechanic01"><svg class="ico" aria-hidden="true"><use href="#i-mechanic"/></svg><b>Mechanic</b><span>Services, schedules and repairs</span></button>
+      <button type="button" class="role" role="radio" aria-checked="false" data-role="renter" data-user="renter01"><svg class="ico" aria-hidden="true"><use href="#i-renter"/></svg><b>Renter</b><span>Book a vehicle and pay online</span></button>
+    </div>
+  </section>
+  <section class="login-form">
+    <h2>Log in</h2>
+    <form id="login-form" class="row" style="grid-template-columns:1fr" data-next="{{ next_url }}">
+      <label>Username <input name="username" id="login-user" autocomplete="username" required></label>
+      <label>Password <input name="password" id="login-pass" type="password" autocomplete="current-password" required></label>
+      <div class="msg" role="alert"></div>
+      <button type="submit">Log in</button>
+    </form>
+    <p class="muted">Test accounts are <code>owner01</code>, <code>driver01</code>, <code>mechanic01</code> and <code>renter01</code> with password <code>demo12345</code>. Choosing an account type fills them in. The renter test account only exists in fresh demo data, otherwise create your own below.</p>
+    <p>Want to rent a vehicle? <a href="/register?next={{ next_url|urlencode }}">Create a renter account</a></p>
+  </section>
+</div>
 {% endblock %}

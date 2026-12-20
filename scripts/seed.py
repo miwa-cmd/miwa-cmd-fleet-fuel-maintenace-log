@@ -1,7 +1,7 @@
 """Seed realistic MADE-UP sample data. Run again any time: python -m scripts.seed --reset
 
-Creates 20 owners, 20 drivers and 20 mechanics, 24 vehicles, ~240 fuel logs,
-72 maintenance tasks, 72 maintenance records and data/raw/fuel_import.csv
+Creates 20 owners, 20 drivers, 20 mechanics and 20 renters, 24 vehicles (most with a rental rate and a QR token),
+~240 fuel logs, 72 maintenance tasks, 72 maintenance records, a few sample rentals (most paid, one with a down payment) and data/raw/fuel_import.csv
 (a CSV with some deliberately bad rows so the pipeline has something to reject).
 """
 import csv
@@ -13,7 +13,7 @@ from datetime import date, timedelta
 
 from werkzeug.security import generate_password_hash
 
-from db import connect, init_db
+from db import connect, init_db, new_qr_token
 from services import repo
 from services.calculations import peso
 
@@ -34,7 +34,7 @@ CSV_FIELDS = ["plate", "date", "odometer_km", "liters", "price_per_liter", "full
 
 
 def reset_tables(conn):
-    for table in ("pipeline_runs", "maintenance_records", "maintenance_tasks", "fuel_logs", "vehicles", "users"):
+    for table in ("pipeline_runs", "payments", "rentals", "maintenance_requests", "maintenance_records", "maintenance_tasks", "fuel_logs", "vehicles", "users"):
         conn.execute(f"DELETE FROM {table}")  # table names are fixed constants, not user input
     conn.commit()
 
@@ -51,7 +51,7 @@ def seed(conn, users_per_role=20, vehicle_count=24, today=None, rng_seed=17, csv
     rng = random.Random(rng_seed)
     today = today or date.today()
     password = os.getenv("DEMO_PASSWORD", "demo12345")
-    ids = {"owner": [], "driver": [], "mechanic": []}
+    ids = {"owner": [], "driver": [], "mechanic": [], "renter": []}
     for role in ids:
         for n in range(1, users_per_role + 1):
             name = f"{rng.choice(FIRST)} {rng.choice(LAST)}"
@@ -59,6 +59,7 @@ def seed(conn, users_per_role=20, vehicle_count=24, today=None, rng_seed=17, csv
                                               generate_password_hash(password)))
 
     used_plates = set()
+    rentable = []
     csv_rows = []
     bad_plate = None
     for i in range(vehicle_count):
@@ -66,12 +67,15 @@ def seed(conn, users_per_role=20, vehicle_count=24, today=None, rng_seed=17, csv
         model = rng.choice(JEEPNEY_MODELS if kind == "jeepney" else VAN_MODELS)
         plate = make_plate(rng, used_plates)
         odo = rng.randint(20_000, 180_000)
+        # every 6th vehicle is not for rent (rate 0); the others get a daily rental rate in pesos
+        rate = 0 if i % 6 == 5 else rng.randrange(2500, 3600, 100) if kind == "jeepney" else rng.randrange(3000, 4600, 100)
         cur = conn.execute(
-            "INSERT INTO vehicles (plate, kind, make_model, year, odometer_km, owner_id, driver_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (plate, kind, model, rng.randint(2012, 2024), odo,
+            "INSERT INTO vehicles (plate, kind, make_model, year, odometer_km, daily_rate, qr_token, owner_id, driver_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (plate, kind, model, rng.randint(2012, 2024), odo, rate, new_qr_token(),
              ids["owner"][i % len(ids["owner"])], ids["driver"][i % len(ids["driver"])]))
         vehicle_id = cur.lastrowid
+        rentable.append((vehicle_id, rate))
 
         # 10 fuel logs, 12-16 days apart, ending 26-62 days ago
         log_date = today - timedelta(days=170)
@@ -123,10 +127,59 @@ def seed(conn, users_per_role=20, vehicle_count=24, today=None, rng_seed=17, csv
             if i == 0:
                 bad_plate = (plate, odo, today)
 
+    seed_requests(conn, today)
+    seed_rentals(conn, rng, today, [v for v in rentable if v[1] > 0], ids["renter"])
     conn.commit()
     if csv_path:
         write_sample_csv(csv_path, csv_rows, bad_plate)
-    return {"users": users_per_role * 3, "vehicles": vehicle_count}
+    return {"users": users_per_role * 4, "vehicles": vehicle_count}
+
+
+def seed_requests(conn, today):
+    """A few problems reported by drivers so the Requests tab has something to show."""
+    mechanic = conn.execute("SELECT id FROM users WHERE role = 'mechanic' ORDER BY id LIMIT 1").fetchone()[0]
+    rows = conn.execute("SELECT id, driver_id FROM vehicles WHERE driver_id IS NOT NULL ORDER BY id LIMIT 4").fetchall()
+    plan = [("Brake pedal feels soft when stopping", "normal", "open", None),
+            ("Engine gets hot on uphill roads", "urgent", "in_progress", "Checking the radiator on Friday"),
+            ("Left headlight keeps flickering", "low", "done", "Replaced the bulb and cleaned the socket"),
+            ("Strange noise from the rear wheels", "normal", "declined", "Normal for this model, nothing loose")]
+    for (vehicle_id, driver_id), (text, urgency, status, reply) in zip(rows, plan):
+        stamp = (today - timedelta(days=2)).isoformat() + "T08:00:00+00:00"
+        conn.execute(
+            "INSERT INTO maintenance_requests (vehicle_id, reporter_id, description, urgency, status, response, handler_id, "
+            "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (vehicle_id, driver_id, text, urgency, status, reply, mechanic if reply else None, stamp, stamp))
+
+
+def seed_rentals(conn, rng, today, vehicles, renter_ids):
+    """One rental per vehicle (so confirmed dates never overlap): 3 done, 3 confirmed, 2 waiting for the owner."""
+    plan = [("completed", -40), ("completed", -25), ("completed", -12),
+            ("confirmed", -1), ("confirmed", 4), ("confirmed", 15), ("pending", 6), ("pending", 9)]
+    for (vehicle_id, rate), (status, offset) in zip(vehicles, plan):
+        days = rng.randint(1, 4)
+        start = today + timedelta(days=offset)
+        end = start + timedelta(days=days - 1)
+        renter_id = renter_ids[rng.randrange(len(renter_ids))]
+        name = conn.execute("SELECT full_name FROM users WHERE id = ?", (renter_id,)).fetchone()[0]
+        rental_id = conn.execute(
+            "INSERT INTO rentals (vehicle_id, renter_id, customer_name, start_date, end_date, days, daily_rate, "
+            "total_price, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (vehicle_id, renter_id, name, start.isoformat(), end.isoformat(), days, rate, round(days * rate, 2),
+             status, (start - timedelta(days=5)).isoformat() + "T08:00:00+00:00")).lastrowid
+        if status in ("completed", "confirmed") and offset != 15:
+            # most finished rentals are paid in full; the one starting in 4 days only has a 30% down payment; the far one is unpaid
+            total = round(days * rate, 2)
+            amount = round(total * 0.3, 2) if offset == 4 else total
+            method = "cash" if offset == -25 else "gcash"
+            channel = "cash" if method == "cash" else ("qr" if offset == -12 else "number")
+            stamp = (start - timedelta(days=3)).isoformat() + "T09:00:00+00:00"
+            conn.execute(
+                "INSERT INTO payments (rental_id, user_id, method, amount, status, reference, mobile_last4, channel, created_at, paid_at) "
+                "VALUES (?, ?, ?, ?, 'paid', ?, ?, ?, ?, ?)",
+                (rental_id, renter_id, method, amount,
+                 f"CASH-{rental_id:05d}" if method == "cash" else f"DEMO-{rng.randrange(16**8):08X}",
+                 None if method == "cash" or channel == "qr" else f"{rng.randrange(10000):04d}".replace("0000", "1234"),
+                 channel, stamp, stamp))
 
 
 def write_sample_csv(path, good_rows, bad_info):
@@ -166,7 +219,7 @@ def main(argv=None):
     finally:
         conn.close()
     print(f"Seeded {info['users']} users and {info['vehicles']} vehicles into {db_path}")
-    print("Demo logins: owner01 / driver01 / mechanic01, password from DEMO_PASSWORD (default demo12345)")
+    print("Demo logins: owner01 / driver01 / mechanic01 / renter01, password from DEMO_PASSWORD (default demo12345)")
     return 0
 
 

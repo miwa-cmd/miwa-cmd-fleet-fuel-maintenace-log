@@ -12,5 +12,7 @@ services:
         value: /tmp/fleet.db
       - key: DEMO_PASSWORD
         sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
       - key: PYTHON_VERSION
         value: 3.12.3

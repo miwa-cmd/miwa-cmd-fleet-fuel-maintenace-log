@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="demo-banner" role="note"><b>Demo only.</b> GCash payments here are simulated. No real money moves.</p>
+<div class="grid" id="pay-stats" aria-live="polite"></div>
+<div class="toolbar"><label>Show <select id="pay-filter">
+    <option value="">All payments</option><option value="paid">Paid</option><option value="failed">Failed</option><option value="refunded">Refunded</option></select></label><a class="button small ghost" href="/api/payments.csv" download>Export CSV</a></div>
+<div class="card table-wrap"><div id="payment-table" class="empty">Loading…</div></div>
+<nav class="pager" id="payment-pager" aria-label="Payment pages" hidden></nav>
+{% endblock %}

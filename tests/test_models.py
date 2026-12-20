@@ -96,7 +96,7 @@ class TestMaintenanceTask(unittest.TestCase):
 
 class TestRecursion(unittest.TestCase):
     def test_leaf_categories(self):
-        self.assertEqual(leaf_categories(), {"Fuel", "Oil", "Filters", "Brakes", "Tires"})
+        self.assertEqual(leaf_categories(), {"Fuel", "Oil", "Filters", "Battery", "Brakes", "Tires", "Repairs", "Other"})
 
     def test_rollup_totals_children(self):
         tree = rollup("All", CATEGORY_TREE, {"Fuel": 100, "Oil": 10, "Filters": 5, "Brakes": 20, "Tires": 1})

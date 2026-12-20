@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
 <section class="card auth">
-  <form id="register-form" class="row" style="grid-template-columns:1fr">
-    <input type="hidden" name="role" value="owner">
+  <h2>Create a renter account</h2>
+  <form id="register-form" class="row" style="grid-template-columns:1fr" data-next="{{ next_url }}">
     <label>Full name <input name="full_name" required minlength="2" maxlength="60"></label>
     <label>Username <input name="username" required minlength="3" maxlength="30" pattern="[a-zA-Z0-9_]+"></label>
     <label>Password (8+ characters, letters and numbers) <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
     <div class="msg" role="alert"></div>
-    <button type="submit">Create owner account</button>
+    <button type="submit">Create renter account</button>
   </form>
-  <p class="muted">Sign-up creates a fleet owner account. Drivers and mechanics get their accounts from their fleet owner.</p>
-  <p><a href="/login">Back to log in</a></p>
+  <p class="muted">Renter accounts can browse vehicles and request bookings. Drivers, mechanics and owners get their accounts from the fleet owner.</p>
+  <p><a href="/login?next={{ next_url|urlencode }}">Back to log in</a></p>
 </section>
 {% endblock %}

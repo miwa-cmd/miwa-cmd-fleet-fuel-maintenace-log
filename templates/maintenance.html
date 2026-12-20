@@ -1,37 +1,86 @@
 {% extends "base.html" %}
 {% block content %}
-<h2 style="margin-top:0">Due alerts</h2>
-<div class="card table-wrap"><div id="alerts-table" class="empty">Loading…</div></div>
-<div id="mechanic-forms">
-<section class="card">
-  <h2 style="margin-top:0">Log a completed service</h2>
-  <form id="record-form" class="row" data-endpoint="/api/maintenance/records">
-    <label>Vehicle <select name="vehicle_id" class="vehicle-select" required></select></label>
-    <label>Task (optional) <select name="task_id" id="task-select"><option value="">None</option></select></label>
-    <label>Category <select name="category"><option>Oil</option><option>Filters</option><option>Brakes</option><option>Tires</option></select></label>
-    <label>Description <input name="description" required maxlength="120"></label>
-    <label>Date <input name="service_date" type="date" required></label>
-    <label>Odometer (km) <input name="odometer_km" type="number" min="0" required></label>
-    <label>Cost (₱) <input name="cost" type="number" step="0.01" min="0" required></label>
-    <button type="submit">Save service</button>
-  </form>
-  <div class="msg" role="alert"></div>
-</section>
-<section class="card">
-  <h2 style="margin-top:0">Add a schedule</h2>
-  <form id="task-form" class="row" data-endpoint="/api/maintenance/tasks">
-    <label>Vehicle <select name="vehicle_id" class="vehicle-select" required></select></label>
-    <label>Task name <input name="name" required maxlength="60"></label>
-    <label>Category <select name="category"><option>Oil</option><option>Filters</option><option>Brakes</option><option>Tires</option></select></label>
-    <label>Every (km) <input name="interval_km" type="number" min="100"></label>
-    <label>Every (days) <input name="interval_days" type="number" min="7"></label>
-    <label>Last done (km) <input name="last_done_km" type="number" min="0"></label>
-    <label>Last done (date) <input name="last_done_date" type="date"></label>
-    <button type="submit">Add schedule</button>
-  </form>
-  <div class="msg" role="alert"></div>
-</section>
+{% set staff = user.role in ('owner', 'mechanic') %}
+<div class="tabs" role="tablist" aria-label="Maintenance sections">
+  <button type="button" role="tab" data-tab="due" aria-selected="true">Due alerts</button>
+  <button type="button" role="tab" data-tab="requests" aria-selected="false">{{ 'Requests' if staff else 'My requests' }} <span class="count" id="count-requests"></span></button>
+  {% if user.role == 'driver' %}<button type="button" role="tab" data-tab="report" aria-selected="false">Report a problem</button>{% endif %}
+  {% if staff %}
+  <button type="button" role="tab" data-tab="log" aria-selected="false">Log a service</button>
+  <button type="button" role="tab" data-tab="schedules" aria-selected="false">Schedules</button>
+  <button type="button" role="tab" data-tab="history" aria-selected="false">Service history</button>
+  {% endif %}
 </div>
-<h2>Service history</h2>
-<div class="card table-wrap"><div id="records-table" class="empty">Loading…</div></div>
+
+<section data-panel="due" role="tabpanel">
+  <div class="card table-wrap"><div id="alerts-table" class="empty">Loading…</div></div>
+  <nav class="pager" id="alerts-pager" aria-label="Alert pages" hidden></nav>
+</section>
+
+<section data-panel="requests" role="tabpanel" hidden>
+  <div class="toolbar"><label>Show <select id="request-filter">
+      <option value="">All requests</option><option value="open">Open</option><option value="in_progress">In progress</option>
+      <option value="done">Done</option><option value="declined">Declined</option><option value="cancelled">Cancelled</option></select></label></div>
+  <div class="card table-wrap"><div id="requests-table" class="empty">Loading…</div></div>
+  <nav class="pager" id="requests-pager" aria-label="Request pages" hidden></nav>
+  <div class="msg" id="request-msg" role="alert"></div>
+</section>
+
+{% if user.role == 'driver' %}
+<section data-panel="report" role="tabpanel" hidden>
+  <section class="card">
+    <h2 style="margin-top:0">Report a problem with your vehicle</h2>
+    <form id="request-form" class="row" data-endpoint="/api/maintenance/requests">
+      <label>Vehicle <select name="vehicle_id" class="vehicle-select" required></select></label>
+      <label>How urgent? <select name="urgency"><option value="low">Can wait</option><option value="normal" selected>Normal</option><option value="urgent">Urgent, unsafe to drive</option></select></label>
+      <label style="grid-column:1/-1">What did you notice? <textarea name="description" required minlength="5" maxlength="300" placeholder="Example: the brake pedal feels soft and the engine gets hot on uphill roads"></textarea></label>
+      <button type="submit">Send to the mechanic</button>
+    </form>
+    <div class="msg" role="alert"></div>
+  </section>
+</section>
+{% endif %}
+
+{% if staff %}
+<section data-panel="log" role="tabpanel" hidden>
+  <section class="card">
+    <h2 style="margin-top:0">Log a completed service</h2>
+    <form id="record-form" class="row" data-endpoint="/api/maintenance/records">
+      <label>Vehicle <select name="vehicle_id" class="vehicle-select" required></select></label>
+      <label>Task (optional) <select name="task_id" id="task-select"><option value="">None</option></select></label>
+      <label>Category <select name="category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></label>
+      <label>Description <input name="description" required maxlength="120"></label>
+      <label>Date <input name="service_date" type="date" required></label>
+      <label>Odometer (km) <input name="odometer_km" type="number" min="0" required></label>
+      <label>Cost (₱) <input name="cost" type="number" step="0.01" min="0" required></label>
+      <button type="submit">Save service</button>
+    </form>
+    <div class="msg" role="alert"></div>
+  </section>
+</section>
+
+<section data-panel="schedules" role="tabpanel" hidden>
+  <div class="card table-wrap"><div id="tasks-table" class="empty">Loading…</div></div>
+  <nav class="pager" id="tasks-pager" aria-label="Schedule pages" hidden></nav>
+  <details class="card fold">
+    <summary>Add a schedule</summary>
+    <form id="task-form" class="row" data-endpoint="/api/maintenance/tasks">
+      <label>Vehicle <select name="vehicle_id" class="vehicle-select" required></select></label>
+      <label>Task name <input name="name" required maxlength="60"></label>
+      <label>Category <select name="category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></label>
+      <label>Every (km) <input name="interval_km" type="number" min="100"></label>
+      <label>Every (days) <input name="interval_days" type="number" min="7"></label>
+      <label>Last done (km) <input name="last_done_km" type="number" min="0"></label>
+      <label>Last done (date) <input name="last_done_date" type="date"></label>
+      <button type="submit">Add schedule</button>
+    </form>
+    <div class="msg" role="alert"></div>
+  </details>
+</section>
+
+<section data-panel="history" role="tabpanel" hidden>
+  <div class="card table-wrap"><div id="records-table" class="empty">Loading…</div></div>
+  <nav class="pager" id="records-pager" aria-label="Service history pages" hidden></nav>
+</section>
+{% endif %}
 {% endblock %}

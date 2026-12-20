@@ -1,8 +1,42 @@
 {% extends "base.html" %}
+{% block heading %}{% if user.role == 'owner' %}<h1>{{ title }}</h1>{% endif %}{% endblock %}
 {% block content %}
-<div class="grid" id="stats" aria-live="polite"><div class="card stat muted">Loading…</div></div>
-<h2>Needs attention</h2>
-<div class="card table-wrap"><div id="alerts-table" class="empty">Loading…</div></div>
-<h2>Fuel efficiency per vehicle</h2>
-<div class="card table-wrap"><div id="vehicle-table" class="empty">Loading…</div></div>
+{% if user.role == 'driver' %}
+<p class="greeting">Hi, {{ user.full_name.split(' ')[0] }}</p>
+<section id="my-vehicles" aria-live="polite"><div class="card empty">Loading…</div></section>
+<div class="grid" id="stats" aria-live="polite"></div>
+<h2>Your problem reports</h2>
+<div class="card table-wrap"><div id="requests-table" class="empty">Loading…</div></div>
+
+{% elif user.role == 'mechanic' %}
+<h1>Job board</h1>
+<div class="board" id="board" aria-live="polite">
+  <section class="lane" aria-labelledby="lane-open-title"><h2 id="lane-open-title">New requests <span class="count" id="count-open"></span></h2><div id="lane-open"><p class="none">Loading…</p></div></section>
+  <section class="lane" aria-labelledby="lane-doing-title"><h2 id="lane-doing-title">In progress <span class="count" id="count-doing"></span></h2><div id="lane-doing"><p class="none">Loading…</p></div></section>
+  <section class="lane" aria-labelledby="lane-overdue-title"><h2 id="lane-overdue-title">Overdue jobs <span class="count" id="count-overdue"></span></h2><div id="lane-overdue"><p class="none">Loading…</p></div></section>
+  <section class="lane" aria-labelledby="lane-soon-title"><h2 id="lane-soon-title">Due soon <span class="count" id="count-soon"></span></h2><div id="lane-soon"><p class="none">Loading…</p></div></section>
+</div>
+<div class="msg" id="board-msg" role="alert"></div>
+
+{% else %}
+<div class="grid" id="stats" aria-live="polite"><div class="stat muted">Loading…</div></div>
+<section class="card todo" id="todo" aria-live="polite" hidden></section>
+<div class="tabs" role="tablist" aria-label="Dashboard sections">
+  <button type="button" role="tab" data-tab="attention" aria-selected="true">Needs attention <span class="count" id="count-attention"></span></button>
+  <button type="button" role="tab" data-tab="requests" aria-selected="false">Driver requests <span class="count" id="count-requests"></span></button>
+  <button type="button" role="tab" data-tab="efficiency" aria-selected="false">Fuel efficiency</button>
+</div>
+<section data-panel="attention" role="tabpanel">
+  <div class="card table-wrap"><div id="alerts-table" class="empty">Loading…</div></div>
+  <p class="more" id="alerts-more"></p>
+</section>
+<section data-panel="requests" role="tabpanel" hidden>
+  <div class="card table-wrap"><div id="requests-table" class="empty">Loading…</div></div>
+  <p class="more"><a href="/maintenance#requests">Open all requests</a></p>
+</section>
+<section data-panel="efficiency" role="tabpanel" hidden>
+  <div class="card table-wrap"><div id="vehicle-table" class="empty">Loading…</div></div>
+  <p class="more" id="vehicles-more"></p>
+</section>
+{% endif %}
 {% endblock %}

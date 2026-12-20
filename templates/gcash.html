@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block heading %}{% endblock %}
+{% block content %}
+<section class="card checkout wallet" id="gcash" data-token="{{ token }}">
+  <p class="demo-banner" role="note"><b>Practice screen.</b> This is not the real GCash app and no real money moves.</p>
+  <h1>GCash demo</h1>
+  {% if payment.status == 'paid' %}
+  <h2>Paid</h2>
+  <p>Reference <b>{{ payment.reference }}</b>. You can go back to the computer.</p>
+  {% elif payment.status != 'pending' or expired %}
+  <p class="notice">This payment cannot be completed ({{ 'the code expired' if expired else 'it is ' ~ payment.status }}). Go back to the checkout and start again.</p>
+  {% else %}
+  <dl class="pay-summary">
+    <div><dt>Pay to</dt><dd>Fleet Log (demo)</dd></div>
+    <div><dt>For</dt><dd>{{ payment.plate }}, {{ payment.start_date }} to {{ payment.end_date }}</dd></div>
+    <div><dt>Amount</dt><dd class="amount">₱{{ '{:,.2f}'.format(payment.amount) }}</dd></div>
+  </dl>
+  <div id="gcash-form-box">
+    <form id="gcash-form" class="row" style="grid-template-columns:1fr">
+      <label>Your 4 digit PIN <input name="pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required></label>
+      <button type="submit">Pay ₱{{ '{:,.2f}'.format(payment.amount) }}</button>
+    </form>
+    <p class="muted">Any 4 digits work. PIN <code>0000</code> pretends there is not enough balance.</p>
+  </div>
+  <div id="gcash-done" hidden>
+    <h2>Payment sent</h2>
+    <p>You can go back to the computer. It updates by itself.</p>
+  </div>
+  {% endif %}
+  <div class="msg" role="alert"></div>
+</section>
+{% endblock %}

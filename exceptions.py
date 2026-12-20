@@ -33,6 +33,12 @@ class DuplicateError(FleetError):
     status = 409
 
 
+class ConflictError(FleetError):
+    """The request is fine on its own but clashes with the current state (dates already booked, wrong status)."""
+
+    status = 409
+
+
 class OdometerError(FleetError):
     """Odometer went backwards or does not fit between neighbouring fuel logs."""
 

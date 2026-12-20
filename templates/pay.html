@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card checkout" id="checkout" data-rental="{{ rental.id }}" data-balance="{{ plan.balance }}"
+         data-down="{{ plan.down_payment if plan.down_payment and plan.down_payment < plan.balance else '' }}" data-minpart="{{ plan.min_part }}">
+  <p class="demo-banner" role="note"><b>Demo only.</b> This is a practice checkout. No real GCash account is used and no money moves.</p>
+  <dl class="pay-summary">
+    <div><dt>Vehicle</dt><dd>{{ rental.plate }}, {{ rental.make_model }}</dd></div>
+    <div><dt>Dates</dt><dd>{{ rental.start_date }} to {{ rental.end_date }} ({{ rental.days }} day{{ '' if rental.days == 1 else 's' }})</dd></div>
+    <div><dt>Booking total</dt><dd>₱{{ '{:,.2f}'.format(plan.total) }}</dd></div>
+    {% if plan.paid > 0 %}<div><dt>Already paid</dt><dd>₱{{ '{:,.2f}'.format(plan.paid) }}</dd></div>{% endif %}
+    <div><dt>Balance</dt><dd class="amount">₱{{ '{:,.2f}'.format(plan.balance) }}</dd></div>
+  </dl>
+
+  <div id="step-amount">
+    <h2 style="margin-top:0">How much do you want to pay now?</h2>
+    <div class="choices" role="radiogroup" aria-label="Amount to pay">
+      {% if plan.down_payment and plan.down_payment < plan.balance %}
+      <label class="choice"><input type="radio" name="amount_mode" value="down" checked>
+        <span><b>Down payment, ₱{{ '{:,.2f}'.format(plan.down_payment) }}</b><small>30% now to keep the booking. Pay the rest later.</small></span></label>
+      {% endif %}
+      <label class="choice"><input type="radio" name="amount_mode" value="full" {% if not (plan.down_payment and plan.down_payment < plan.balance) %}checked{% endif %}>
+        <span><b>{{ 'Pay the balance' if plan.paid > 0 else 'Pay in full' }}, ₱{{ '{:,.2f}'.format(plan.balance) }}</b><small>Nothing left to pay afterwards.</small></span></label>
+      <label class="choice"><input type="radio" name="amount_mode" value="custom">
+        <span><b>Other amount</b><small>{% if plan.paid > 0 %}At least ₱{{ '{:,.2f}'.format(plan.min_part) }}.{% else %}At least the down payment.{% endif %}</small>
+        <input id="custom-amount" type="number" min="1" step="0.01" max="{{ plan.balance }}" placeholder="₱" aria-label="Other amount in pesos"></span></label>
+    </div>
+    <h2>Pay with</h2>
+    <div class="ways">
+      <button type="button" id="way-qr">Scan a QR with my phone</button>
+      <button type="button" id="way-number" class="ghost">Use my GCash number</button>
+    </div>
+  </div>
+
+  <div id="step-qr" hidden>
+    <h2 style="margin-top:0">Scan to pay <span id="qr-amount"></span></h2>
+    <div class="qr-box"><img id="qr-img" alt="QR code that opens the practice GCash page" width="240" height="240"></div>
+    <p>Point your phone camera at the code. A practice GCash page opens where you type any 4 digit PIN. This page updates by itself when you are done.</p>
+    <p class="muted">Phone cannot open this computer's address? Use the button below to open the same practice page here, as if you had scanned it.</p>
+    <p><a class="button ghost" id="qr-open" target="_blank" rel="noopener" href="#">Open the practice GCash page</a>
+       <button type="button" class="ghost" id="qr-cancel">Choose another way</button></p>
+    <p class="waiting" role="status">Waiting for the payment…</p>
+  </div>
+
+  <div id="step-mobile" hidden>
+    <form id="mobile-form" class="row" style="grid-template-columns:1fr">
+      <label>GCash mobile number <input name="mobile" type="tel" inputmode="numeric" autocomplete="tel" placeholder="0917 123 4567" required></label>
+      <button type="submit">Send code</button>
+    </form>
+    <p class="muted">Use any number that starts with 09. A number ending in <code>0000</code> pretends to have too little balance, so you can see a failed payment.</p>
+    <p><button type="button" class="ghost small" id="mobile-back">Back</button></p>
+  </div>
+
+  <div id="step-otp" hidden>
+    <p>A 6 digit code was sent to <b id="otp-target"></b>.</p>
+    <p class="demo-code">Demo code: <b id="demo-code"></b> <span class="muted">(real GCash sends this by SMS)</span></p>
+    <form id="otp-form" class="row" style="grid-template-columns:1fr">
+      <label>Enter the code <input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
+      <button type="submit">Pay</button>
+    </form>
+    <p><button type="button" class="ghost small" id="change-number">Use another number</button></p>
+  </div>
+
+  <div id="step-done" hidden>
+    <h2 style="margin-top:0">Payment received</h2>
+    <p>Reference <b id="done-ref"></b>, <b id="done-amount"></b></p>
+    <p id="done-left"></p>
+    <p><a class="button" id="done-receipt" href="#">View receipt</a> <a class="button ghost" href="/rent#bookings">Back to my bookings</a></p>
+  </div>
+  <div class="msg" role="alert"></div>
+</section>
+{% endblock %}

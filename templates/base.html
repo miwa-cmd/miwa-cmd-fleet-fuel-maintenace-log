@@ -4,31 +4,80 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>{{ title }} · Fleet Fuel &amp; Maintenance Log</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<title>{{ title }} - Fleet Log</title>
+<link rel="stylesheet" href="{{ asset('style.css') }}">
 </head>
-<body data-page="{{ page }}" data-role="{{ user.role if user else '' }}">
-<header>
-  <span class="brand">Fleet Log</span>
-  {% if user %}
-  <nav aria-label="Main">
-    {% for slug, label, path in [('dashboard','Dashboard','/'),('vehicles','Vehicles','/vehicles'),('fuel','Fuel','/fuel'),('maintenance','Maintenance','/maintenance'),('reports','Report','/reports'),('pipeline','Pipeline','/pipeline'),('compare','Compare','/compare'),('team','Team','/team')] %}
-    {% if can_see(slug) %}<a href="{{ path }}" {% if page == slug %}aria-current="page"{% endif %}>{{ label }}</a>{% endif %}
-    {% endfor %}
-    <a href="/architecture">Architecture</a>
-  </nav>
-  <span class="who">{{ user.full_name }} ({{ user.role }}) · <button class="ghost small" id="logout" type="button">Log out</button></span>
+<body data-page="{{ page }}" data-role="{{ user.role if user else 'owner' }}" data-signed-in="{{ 1 if user else 0 }}">
+{% include "_icons.html" %}
+{# each role gets its own menu, its own line colour and its own layout. The pages are also checked on the server. #}
+{% set menus = {
+  'owner': [
+    ('', [('dashboard','Dashboard','/','dashboard')]),
+    ('Fleet', [('vehicles','Vehicles','/vehicles','vehicles'),('fuel','Fuel','/fuel','fuel'),('maintenance','Maintenance','/maintenance','maintenance')]),
+    ('Business', [('rentals','Rentals','/rentals','rentals'),('payments','Payments','/payments','payments'),('reports','Report','/reports','reports')]),
+    ('Admin', [('users','Users','/users','users'),('labels','QR labels','/labels','labels'),('pipeline','Pipeline','/pipeline','pipeline'),('compare','Compare','/compare','compare'),('architecture','Architecture','/architecture','architecture')])],
+  'driver': [
+    ('', [('dashboard','Home','/','dashboard'),('fuel','Fuel','/fuel','fuel'),('maintenance','Maintenance','/maintenance','maintenance'),('vehicles','Vehicle','/vehicles','vehicles')])],
+  'mechanic': [
+    ('', [('dashboard','Job board','/','dashboard'),('vehicles','Vehicles','/vehicles','vehicles'),('maintenance','Maintenance','/maintenance','maintenance')])],
+  'renter': [
+    ('', [('rent','Vehicles','/rent','rent'),('bookings','My bookings','/rent#bookings','rentals')])]
+} %}
+{% set layout = {'owner':'side','renter':'top','driver':'tabbar','mechanic':'board'}[user.role] if user else 'public' %}
+{% set flat = [] %}
+{% if user %}{% for group, items in menus[user.role] %}{% for item in items %}{% set _ = flat.append(item) %}{% endfor %}{% endfor %}{% endif %}
+{% macro mark() %}<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8.2 15.8 15.8 8.2"/></svg><span class="brand-name">Fleet Log</span>{% endmacro %}
+{% macro link(item, role, page) %}{% set slug, label, path, icon = item %}<a href="{{ path }}" {% if role == 'renter' %}data-tab-link="{{ 'bookings' if slug == 'bookings' else 'vehicles' }}"{% endif %} {% if page == slug %}aria-current="page"{% endif %}><svg class="ico" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span>{{ label }}</span><span class="nav-count" data-badge="{{ slug }}"></span></a>{% endmacro %}
+<div class="shell layout-{{ layout }}">
+  {% if layout == 'side' %}
+  <aside class="side" id="side" aria-label="Main menu">
+    <div class="side-top">
+      <a class="brand" href="/">{{ mark() }}</a>
+      <button type="button" class="icon-btn side-close" id="nav-close" aria-label="Close menu"><svg class="ico"><use href="#i-close"/></svg></button>
+    </div>
+    <nav>
+      {% for group, items in menus[user.role] %}
+      {% if group %}<p class="nav-group">{{ group }}</p>{% endif %}
+      {% for item in items %}{{ link(item, user.role, page) }}{% endfor %}
+      {% endfor %}
+    </nav>
+    <div class="side-user">
+      <svg class="ico role-ico" aria-hidden="true"><use href="#i-{{ user.role }}"/></svg>
+      <div class="who"><b>{{ user.full_name }}</b><small>{{ user.role|capitalize }}</small></div>
+      <button type="button" class="icon-btn" id="logout" aria-label="Log out" title="Log out"><svg class="ico"><use href="#i-logout"/></svg></button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  {% elif layout in ('top', 'board', 'tabbar') %}
+  <header class="appbar">
+    <a class="brand" href="/">{{ mark() }}</a>
+    {% if layout != 'tabbar' %}
+    <nav class="appnav" aria-label="Main menu">{% for item in flat %}{{ link(item, user.role, page) }}{% endfor %}</nav>
+    {% endif %}
+    <div class="appuser">
+      <div class="who"><b>{{ user.full_name }}</b><small>{{ user.role|capitalize }}</small></div>
+      <button type="button" class="icon-btn" id="logout" aria-label="Log out" title="Log out"><svg class="ico"><use href="#i-logout"/></svg></button>
+    </div>
+  </header>
   {% endif %}
-</header>
-<main>
-  <h1>{{ title }}</h1>
-  {% block content %}{% endblock %}
-</main>
-<script src="{{ url_for('static', filename='app.js') }}"></script>
-<script>
-  /* on phones the menu scrolls sideways: keep the current page's link in view */
-  var current = document.querySelector('nav [aria-current="page"]');
-  if (current) { current.scrollIntoView({ inline: 'center', block: 'nearest' }); }
-</script>
+  <div class="main-col">
+    {% if layout in ('side', 'public') %}
+    <header class="topbar">
+      {% if user %}<button type="button" class="icon-btn" id="nav-open" aria-label="Open menu" aria-controls="side"><svg class="ico"><use href="#i-menu"/></svg></button>{% endif %}
+      <a class="brand" href="/">{{ mark() }}</a>
+      {% if not user and page == 'sheet' %}<a class="button small light" href="{{ url_for('login_page', next=request.path) }}">Log in</a>{% endif %}
+    </header>
+    {% endif %}
+    <main>
+      {% block heading %}<h1>{{ title }}</h1>{% endblock %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  {% if layout == 'tabbar' %}
+  <nav class="tabbar" aria-label="Main menu">{% for item in flat %}{{ link(item, user.role, page) }}{% endfor %}</nav>
+  {% endif %}
+</div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<script src="{{ asset('app.js') }}"></script>
 </body>
 </html>

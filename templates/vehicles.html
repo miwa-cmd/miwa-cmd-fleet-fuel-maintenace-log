@@ -1,17 +1,48 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="card" id="vehicle-form-card">
-  <h2 style="margin-top:0" id="form-title">Add vehicle</h2>
-  <form id="vehicle-form" class="row" data-endpoint="/api/vehicles">
-    <label>Plate <input name="plate" placeholder="ABC 1234" required></label>
-    <label>Type <select name="kind"><option value="jeepney">Jeepney</option><option value="van">Delivery van</option></select></label>
-    <label>Make and model <input name="make_model" required></label>
-    <label>Year <input name="year" type="number" min="1980" required></label>
-    <label>Odometer (km) <input name="odometer_km" type="number" min="0" required></label>
-    <label>Driver user ID (optional) <input name="driver_id" type="number" min="1"></label>
-    <button type="submit">Save</button><button type="button" class="ghost" id="cancel-edit" hidden>Cancel</button>
-  </form>
-  <div class="msg" role="alert"></div>
+{% if user.role == 'owner' %}
+<div class="tabs" role="tablist" aria-label="Vehicle sections">
+  <button type="button" role="tab" data-tab="list" aria-selected="true">All vehicles</button>
+  <button type="button" role="tab" data-tab="add" aria-selected="false">Add or edit a vehicle</button>
+  <button type="button" role="tab" data-tab="rates" aria-selected="false">Rental rates</button>
+</div>
+{% endif %}
+<section data-panel="list" role="tabpanel">
+  <div class="search"><input type="search" id="vehicle-search" placeholder="Search plate or model" aria-label="Search vehicles" autocomplete="off"></div>
+  <div class="card table-wrap"><div id="vehicle-table" class="empty">Loading…</div></div>
+  <nav class="pager" id="vehicle-pager" aria-label="Vehicle pages" hidden></nav>
+  <div class="msg" id="vehicle-msg" role="alert"></div>
 </section>
-<div class="card table-wrap"><div id="vehicle-table" class="empty">Loading…</div></div>
+{% if user.role == 'owner' %}
+<section data-panel="add" role="tabpanel" hidden>
+  <section class="card" id="vehicle-form-card">
+    <h2 style="margin-top:0" id="form-title">Add vehicle</h2>
+    <form id="vehicle-form" class="row" data-endpoint="/api/vehicles">
+      <label>Plate <input name="plate" id="plate-input" placeholder="ABC 1234 (blank = auto)" autocapitalize="characters" autocomplete="off"></label>
+      <label>Type <select name="kind"><option value="jeepney">Jeepney</option><option value="van">Delivery van</option></select></label>
+      <label>Make and model <input name="make_model" required></label>
+      <label>Year <input name="year" type="number" min="1980" required></label>
+      <label>Odometer (km) <input name="odometer_km" type="number" min="0" required></label>
+      <label>Rental rate per day (₱, 0 = not for rent) <input name="daily_rate" type="number" min="0" step="50" value="0"></label>
+      <label>Driver <select name="driver_id" id="driver-select"><option value="">No driver yet</option></select></label>
+      <button type="submit">Save vehicle</button><button type="button" class="ghost" id="cancel-edit" hidden>Cancel</button>
+    </form>
+    <p class="muted">Leave the plate blank for a new unit without plates yet. It gets a temporary number (NEW 0001) you can change later.</p>
+    <div class="msg" role="alert"></div>
+  </section>
+</section>
+<section data-panel="rates" role="tabpanel" hidden>
+  <section class="card" id="rates-card">
+    <h2 style="margin-top:0">Set rental rates for many vehicles at once</h2>
+    <p>Only vehicles that can be rented show up in the booking lists, and a vehicle needs a rate per day for that. <b id="no-rate-count">Some</b> still have no rate.</p>
+    <form id="rates-form" class="row">
+      <label>Jeepney, per day (₱) <input name="jeepney" type="number" min="0" step="50" placeholder="3000"></label>
+      <label>Delivery van, per day (₱) <input name="van" type="number" min="0" step="50" placeholder="3500"></label>
+      <button type="submit">Apply to vehicles without a rate</button>
+    </form>
+    <p class="muted">Vehicles that already have a rate are not changed. To change one vehicle, use its Edit button.</p>
+    <div class="msg" role="alert"></div>
+  </section>
+</section>
+{% endif %}
 {% endblock %}

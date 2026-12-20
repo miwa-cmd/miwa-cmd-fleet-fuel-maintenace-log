@@ -1,11 +1,33 @@
 """Database access. Every query uses ? placeholders, never string joining."""
+import re
 import sqlite3
 
+from db import new_qr_token
 from exceptions import DuplicateError, NotFoundError, OdometerError, ValidationError
 
 
 def _rows(cursor):
     return [dict(r) for r in cursor.fetchall()]
+
+
+def _in_clause(column, ids):
+    """('col IN (?, ?)', ids) for a list of ids. An empty list matches nothing. Only placeholders are built here."""
+    if not ids:
+        return "0", []
+    return f"{column} IN ({', '.join('?' * len(ids))})", list(ids)
+
+
+def vehicle_filter(column, vehicle_id=None, vehicle_ids=None):
+    """WHERE text and params for 'this one vehicle' and/or 'only these vehicles' (None means no limit)."""
+    clauses, params = [], []
+    if vehicle_id is not None:
+        clauses.append(f"{column} = ?")
+        params.append(vehicle_id)
+    if vehicle_ids is not None:
+        clause, ids = _in_clause(column, vehicle_ids)
+        clauses.append(clause)
+        params += ids
+    return (" AND ".join(clauses) or "1 = 1"), params
 
 
 # ---------- users ----------
@@ -30,19 +52,65 @@ def find_user(conn, username):
     return dict(row) if row else None
 
 
-def list_users(conn):
-    return _rows(conn.execute("SELECT id, username, full_name, role FROM users ORDER BY role, username"))
-
-
 def find_user_by_id(conn, user_id):
     row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     return dict(row) if row else None
 
 
+def list_users(conn, role=None, limit=100, offset=0):
+    cur = conn.execute(
+        "SELECT id, username, full_name, role FROM users WHERE (? IS NULL OR role = ?) "
+        "ORDER BY role, full_name, id LIMIT ? OFFSET ?", (role, role, limit, offset))
+    return _rows(cur)
+
+
+def count_users_with_role(conn, role=None):
+    return conn.execute("SELECT COUNT(*) FROM users WHERE (? IS NULL OR role = ?)", (role, role)).fetchone()[0]
+
+
+def delete_user(conn, user_id):
+    if find_user_by_id(conn, user_id) is None:
+        raise NotFoundError("User not found")
+    conn.execute("DELETE FROM users WHERE id = ?", (user_id,))  # links on vehicles, logs and rentals become empty
+    conn.commit()
+
+
 # ---------- vehicles ----------
-def list_vehicles(conn, driver_id=None):
-    return _rows(conn.execute(
-        "SELECT * FROM vehicles WHERE (? IS NULL OR driver_id = ?) ORDER BY plate", (driver_id, driver_id)))
+def list_vehicles(conn, vehicle_ids=None, limit=None, offset=0):
+    """All vehicles by plate. `vehicle_ids` limits to those ids; `limit` turns on paging."""
+    where, params = vehicle_filter("id", vehicle_ids=vehicle_ids)
+    sql = f"SELECT * FROM vehicles WHERE {where} ORDER BY plate"
+    if limit is not None:
+        sql += " LIMIT ? OFFSET ?"
+        params += [limit, offset]
+    return _rows(conn.execute(sql, params))
+
+
+def count_vehicles(conn, vehicle_ids=None):
+    where, params = vehicle_filter("id", vehicle_ids=vehicle_ids)
+    return conn.execute(f"SELECT COUNT(*) FROM vehicles WHERE {where}", params).fetchone()[0]
+
+
+def driver_vehicle_ids(conn, user_id):
+    """Ids of the vehicles assigned to this driver."""
+    return [r["id"] for r in conn.execute("SELECT id FROM vehicles WHERE driver_id = ? ORDER BY plate", (user_id,))]
+
+
+def find_vehicle_by_token(conn, token):
+    row = conn.execute("SELECT * FROM vehicles WHERE qr_token = ?", (token,)).fetchone()
+    return dict(row) if row else None
+
+
+def next_auto_plate(conn):
+    """Temporary plate for a vehicle that has none yet (new units wait for their LTO plate): NEW 0001, NEW 0002 ..."""
+    highest = 0
+    for row in conn.execute("SELECT plate FROM vehicles WHERE plate LIKE 'NEW %'"):
+        match = re.fullmatch(r"NEW (\d{4})", row["plate"])
+        if match:
+            highest = max(highest, int(match.group(1)))
+    if highest >= 9999:
+        raise ValidationError("Out of temporary plate numbers. Please type a plate number")
+    return f"NEW {highest + 1:04d}"
 
 
 def get_vehicle(conn, vehicle_id):
@@ -62,12 +130,13 @@ def _check_driver(conn, driver_id):
 
 def insert_vehicle(conn, clean, owner_id=None):
     _check_driver(conn, clean["driver_id"])
+    plate = clean["plate"] or next_auto_plate(conn)
     try:
         cur = conn.execute(
-            "INSERT INTO vehicles (plate, kind, make_model, year, odometer_km, owner_id, driver_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (clean["plate"], clean["kind"], clean["make_model"], clean["year"],
-             clean["odometer_km"], owner_id, clean["driver_id"]),
+            "INSERT INTO vehicles (plate, kind, make_model, year, odometer_km, daily_rate, qr_token, owner_id, driver_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (plate, clean["kind"], clean["make_model"], clean["year"], clean["odometer_km"],
+             clean.get("daily_rate") or 0, new_qr_token(), owner_id, clean["driver_id"]),
         )
     except sqlite3.IntegrityError as exc:
         raise DuplicateError("A vehicle with that plate number already exists") from exc
@@ -76,8 +145,10 @@ def insert_vehicle(conn, clean, owner_id=None):
 
 
 def update_vehicle(conn, vehicle_id, clean):
-    get_vehicle(conn, vehicle_id)
+    current = get_vehicle(conn, vehicle_id)
     _check_driver(conn, clean["driver_id"])
+    plate = clean["plate"] or current["plate"]
+    daily_rate = current["daily_rate"] if clean.get("daily_rate") is None else clean["daily_rate"]
     highest = conn.execute(
         "SELECT MAX(odometer_km) FROM fuel_logs WHERE vehicle_id = ?", (vehicle_id,)
     ).fetchone()[0]
@@ -86,9 +157,9 @@ def update_vehicle(conn, vehicle_id, clean):
     try:
         conn.execute(
             "UPDATE vehicles SET plate = ?, kind = ?, make_model = ?, year = ?, odometer_km = ?, "
-            "driver_id = ? WHERE id = ?",
-            (clean["plate"], clean["kind"], clean["make_model"], clean["year"],
-             clean["odometer_km"], clean["driver_id"], vehicle_id),
+            "daily_rate = ?, driver_id = ? WHERE id = ?",
+            (plate, clean["kind"], clean["make_model"], clean["year"],
+             clean["odometer_km"], daily_rate, clean["driver_id"], vehicle_id),
         )
     except sqlite3.IntegrityError as exc:
         raise DuplicateError("A vehicle with that plate number already exists") from exc
@@ -121,14 +192,19 @@ def get_fuel_log(conn, log_id):
     return dict(row)
 
 
-def list_fuel_logs(conn, vehicle_id=None, limit=100, offset=0, driver_id=None):
+def list_fuel_logs(conn, vehicle_id=None, limit=100, offset=0, vehicle_ids=None):
+    where, params = vehicle_filter("f.vehicle_id", vehicle_id, vehicle_ids)
     cur = conn.execute(
         "SELECT f.*, v.plate FROM fuel_logs f JOIN vehicles v ON v.id = f.vehicle_id "
-        "WHERE (? IS NULL OR f.vehicle_id = ?) AND (? IS NULL OR v.driver_id = ?) "
-        "ORDER BY f.log_date DESC, f.odometer_km DESC LIMIT ? OFFSET ?",
-        (vehicle_id, vehicle_id, driver_id, driver_id, limit, offset),
+        f"WHERE {where} ORDER BY f.log_date DESC, f.odometer_km DESC LIMIT ? OFFSET ?",
+        params + [limit, offset],
     )
     return _rows(cur)
+
+
+def count_fuel_logs(conn, vehicle_id=None, vehicle_ids=None):
+    where, params = vehicle_filter("vehicle_id", vehicle_id, vehicle_ids)
+    return conn.execute(f"SELECT COUNT(*) FROM fuel_logs WHERE {where}", params).fetchone()[0]
 
 
 def fuel_logs_grouped(conn):
@@ -195,14 +271,28 @@ def delete_fuel_log(conn, log_id):
 
 
 # ---------- maintenance ----------
-def list_tasks(conn, vehicle_id=None, driver_id=None):
-    cur = conn.execute(
-        "SELECT t.*, v.plate, v.odometer_km AS current_odometer, v.kind FROM maintenance_tasks t "
-        "JOIN vehicles v ON v.id = t.vehicle_id WHERE (? IS NULL OR t.vehicle_id = ?) "
-        "AND (? IS NULL OR v.driver_id = ?) ORDER BY v.plate, t.name",
-        (vehicle_id, vehicle_id, driver_id, driver_id),
-    )
-    return _rows(cur)
+def list_tasks(conn, vehicle_id=None, limit=None, offset=0):
+    sql = ("SELECT t.*, v.plate, v.odometer_km AS current_odometer, v.kind FROM maintenance_tasks t "
+           "JOIN vehicles v ON v.id = t.vehicle_id WHERE (? IS NULL OR t.vehicle_id = ?) ORDER BY v.plate, t.name")
+    params = [vehicle_id, vehicle_id]
+    if limit is not None:
+        sql += " LIMIT ? OFFSET ?"
+        params += [limit, offset]
+    return _rows(conn.execute(sql, params))
+
+
+def count_tasks(conn, vehicle_id=None):
+    return conn.execute("SELECT COUNT(*) FROM maintenance_tasks WHERE (? IS NULL OR vehicle_id = ?)",
+                        (vehicle_id, vehicle_id)).fetchone()[0]
+
+
+def set_missing_rates(conn, rates):
+    """Give a rental rate to every vehicle of a type that has none yet (rate 0). Vehicles with a rate are left alone."""
+    updated = 0
+    for kind, rate in rates.items():
+        updated += conn.execute("UPDATE vehicles SET daily_rate = ? WHERE kind = ? AND daily_rate = 0", (rate, kind)).rowcount
+    conn.commit()
+    return updated
 
 
 def insert_task(conn, clean):
@@ -217,14 +307,18 @@ def insert_task(conn, clean):
     return _rows(conn.execute("SELECT * FROM maintenance_tasks WHERE id = ?", (cur.lastrowid,)))[0]
 
 
-def list_records(conn, vehicle_id=None, limit=100, offset=0, driver_id=None):
+def list_records(conn, vehicle_id=None, limit=100, offset=0):
     cur = conn.execute(
         "SELECT r.*, v.plate FROM maintenance_records r JOIN vehicles v ON v.id = r.vehicle_id "
-        "WHERE (? IS NULL OR r.vehicle_id = ?) AND (? IS NULL OR v.driver_id = ?) "
-        "ORDER BY r.service_date DESC, r.id DESC LIMIT ? OFFSET ?",
-        (vehicle_id, vehicle_id, driver_id, driver_id, limit, offset),
+        "WHERE (? IS NULL OR r.vehicle_id = ?) ORDER BY r.service_date DESC, r.id DESC LIMIT ? OFFSET ?",
+        (vehicle_id, vehicle_id, limit, offset),
     )
     return _rows(cur)
+
+
+def count_records(conn, vehicle_id=None):
+    return conn.execute("SELECT COUNT(*) FROM maintenance_records WHERE (? IS NULL OR vehicle_id = ?)",
+                        (vehicle_id, vehicle_id)).fetchone()[0]
 
 
 def insert_record(conn, clean, mechanic_id=None):

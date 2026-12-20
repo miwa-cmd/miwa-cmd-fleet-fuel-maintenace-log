@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block heading %}
+<section class="hero">
+  <h1>Find a vehicle to rent</h1>
+  <p>Pick a vehicle, choose your dates and see the price right away. The owner confirms your booking, then you pay online or in cash.</p>
+  <div class="search"><input type="search" id="rentable-search" placeholder="Search by plate or model" aria-label="Search vehicles" autocomplete="off"></div>
+</section>
+{% endblock %}
+{% block content %}
+<div class="tabs" role="tablist" aria-label="Rent sections">
+  <button type="button" role="tab" data-tab="vehicles" aria-selected="true">Available vehicles</button>
+  <button type="button" role="tab" data-tab="bookings" aria-selected="false">My bookings <span class="count" id="count-bookings"></span></button>
+</div>
+<section data-panel="vehicles" role="tabpanel">
+  <section class="card" id="book-card" hidden>
+    <h2 style="margin-top:0" id="book-title">Request a booking</h2>
+    <form id="book-form" class="row" data-endpoint="/api/rentals">
+      <input type="hidden" name="vehicle_id">
+      <label>From <input name="start_date" type="date" required></label>
+      <label>To <input name="end_date" type="date" required></label>
+      <button type="submit">Request booking</button><button type="button" class="ghost" id="book-cancel">Cancel</button>
+    </form>
+    <div class="quote" id="quote-box" aria-live="polite"></div>
+    <div class="msg" role="alert"></div>
+  </section>
+  <div id="rentable-grid" class="vehicle-grid"><p class="empty">Loading…</p></div>
+  <nav class="pager" id="rentable-pager" aria-label="Vehicle pages" hidden></nav>
+</section>
+<section data-panel="bookings" role="tabpanel" hidden>
+  <div id="rental-list"><p class="empty">Loading…</p></div>
+  <nav class="pager" id="rental-pager" aria-label="Booking pages" hidden></nav>
+  <div class="msg" id="rental-msg" role="alert"></div>
+</section>
+{% endblock %}

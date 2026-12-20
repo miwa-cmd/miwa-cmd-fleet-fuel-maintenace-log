@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="tabs" role="tablist" aria-label="Rental sections">
+  <button type="button" role="tab" data-tab="bookings" aria-selected="true">Bookings</button>
+  <button type="button" role="tab" data-tab="walkin" aria-selected="false">New walk-in booking</button>
+</div>
+<section data-panel="bookings" role="tabpanel">
+  <div class="toolbar"><label>Show <select id="status-filter">
+      <option value="">All bookings</option><option value="pending">Waiting for you</option><option value="confirmed">Confirmed</option>
+      <option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="rejected">Rejected</option>
+    </select></label></div>
+  <div class="card table-wrap"><div id="rental-table" class="empty">Loading…</div></div>
+  <nav class="pager" id="rental-pager" aria-label="Rental pages" hidden></nav>
+  <div class="msg" id="rental-msg" role="alert"></div>
+</section>
+<section data-panel="walkin" role="tabpanel" hidden>
+  <section class="card" id="walkin-card">
+    <h2 style="margin-top:0">Book a walk-in customer</h2>
+    <p class="notice" id="no-rentable" hidden>No vehicle has a rental rate yet. <a href="/vehicles#rates">Set rental rates</a> first.</p>
+    <form id="walkin-form" class="row" data-endpoint="/api/rentals">
+      <label>Vehicle <select name="vehicle_id" id="rental-vehicle" required></select></label>
+      <label>Customer name <input name="customer_name" required minlength="2" maxlength="60"></label>
+      <label>From <input name="start_date" type="date" required></label>
+      <label>To <input name="end_date" type="date" required></label>
+      <button type="submit">Confirm booking</button>
+    </form>
+    <div class="quote" id="quote-box" aria-live="polite"></div>
+    <div class="msg" role="alert"></div>
+  </section>
+</section>
+{% endblock %}
